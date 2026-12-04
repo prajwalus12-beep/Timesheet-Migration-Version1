@@ -4,7 +4,7 @@
   "private": true,
   "description": "FMP Timesheet Management Application — Next.js App Router + Prisma + Supabase",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --turbopack",
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "next lint",
