@@ -1,0 +1,23 @@
+name: Automated Timesheet Reports & Reminders
+
+on:
+  schedule:
+    # Runs Monday-Friday at 12:00 UTC (17:30 IST) — adjust as needed
+    - cron: "0 12 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "Job to execute (all | weekly-report | reminders | cleanup)"
+        required: true
+        default: "all"
+
+jobs:
+  trigger-cron:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call Vercel Next.js Cron Endpoint
+        run: |
+          JOB="${{ github.event.inputs.job || 'all' }}"
+          curl --fail --show-error -X POST \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" \
+            "${{ secrets.APP_URL }}/api/cron/run?job=${JOB}"

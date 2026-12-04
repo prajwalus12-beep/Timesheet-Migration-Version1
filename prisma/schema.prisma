@@ -1,0 +1,317 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Employee {
+  employeeId          String                     @id @map("employee_id") @db.VarChar(50)
+  employeeName        String                     @map("employee_name") @db.VarChar(255)
+  slackId             String?                    @map("slack_id") @db.VarChar(100)
+  email               String?                    @unique @db.VarChar(255)
+  status              Int                        @default(1) @db.SmallInt
+  empType             String?                    @default("Full-Time Employee") @map("emp_type") @db.VarChar(50)
+  projectUpdateAccess Boolean                    @default(false) @map("project_update_access")
+  allowAddProject     Boolean?                   @default(false) @map("allow_add_project")
+
+  user               User?
+  timesheets         Timesheet[]
+  projectEmployees   ProjectEmployee[]
+  holidayExclusions  EmployeeHolidayExclusion[]
+  createdAddProjects AddProject[]               @relation("AddProjectCreatedBy")
+  updatedAddProjects AddProject[]               @relation("AddProjectUpdatedBy")
+  fmpAddProjects     AddProject[]               @relation("AddProjectFmpAddedBy")
+  createdHolidays    Holiday[]                  @relation("HolidayCreatedBy")
+  updatedHolidays    Holiday[]                  @relation("HolidayUpdatedBy")
+  createdExclusions  EmployeeHolidayExclusion[] @relation("ExclusionCreatedBy")
+
+  @@map("employee")
+}
+
+model User {
+  id             Int       @id @default(autoincrement())
+  employeeId     String?   @unique @map("employee_id") @db.VarChar(50)
+  username       String    @unique @db.VarChar(100)
+  password       String    @db.Text
+  failedAttempts Int?      @default(0) @map("failed_attempts")
+  lockedUntil    DateTime? @map("locked_until") @db.Timestamptz
+
+  employee Employee? @relation(fields: [employeeId], references: [employeeId], onDelete: Cascade)
+
+  @@map("users")
+}
+
+model Project {
+  projectCode  String  @id @map("project_code") @db.VarChar(50)
+  projectName  String  @map("project_name") @db.VarChar(255)
+  status       String? @default("In progress") @db.VarChar(50)
+  priority     String? @db.VarChar(50)
+  leadEngineer String? @map("lead_engineer") @db.VarChar(255)
+  trelloLink   String? @map("trello_link") @db.Text
+
+  timesheets       Timesheet[]
+  projectEmployees ProjectEmployee[]
+
+  @@map("project")
+}
+
+model Timesheet {
+  id            Int      @id @default(autoincrement())
+  empId         String?  @map("emp_id") @db.VarChar(50)
+  empName       String?  @map("emp_name") @db.VarChar(255)
+  projectCode   String?  @map("project_code") @db.VarChar(50)
+  projectName   String?  @map("project_name") @db.VarChar(255)
+  date          DateTime @db.Date
+  hours         Float    @db.DoublePrecision
+  phase         String?  @map("Phase") @db.VarChar(20)
+  projectStatus String?  @map("project_status") @db.VarChar(50)
+  comment       String?  @db.VarChar(400)
+
+  employee Employee? @relation(fields: [empId], references: [employeeId], onDelete: Cascade)
+  project  Project?  @relation(fields: [projectCode], references: [projectCode], onDelete: SetNull)
+
+  @@index([empId], map: "idx_timesheet_emp_id")
+  @@index([projectCode], map: "idx_timesheet_project_code")
+  @@index([date], map: "idx_timesheet_date")
+  @@index([empId, date(sort: Desc)], map: "idx_timesheet_emp_date")
+  @@map("timesheet")
+}
+
+model ProjectEmployee {
+  employeeId  String @map("employee_id") @db.VarChar(50)
+  projectCode String @map("project_code") @db.VarChar(50)
+
+  employee Employee @relation(fields: [employeeId], references: [employeeId], onDelete: Cascade)
+  project  Project  @relation(fields: [projectCode], references: [projectCode], onDelete: Cascade)
+
+  @@id([employeeId, projectCode])
+  @@map("project_employee")
+}
+
+model ProjectReport {
+  id                    Int       @id @default(autoincrement())
+  projectCode           String    @unique @map("project_code") @db.VarChar(50)
+  projectCodeUpdated    Boolean   @default(false) @map("project_code_updated")
+  projectName           String    @map("project_name") @db.VarChar(255)
+  projectNameUpdated    Boolean   @default(false) @map("project_name_updated")
+  leadEngineer          String    @map("lead_engineer") @db.VarChar(255)
+  leadEngineerUpdated   Boolean   @default(false) @map("lead_engineer_updated")
+  priority              String    @db.VarChar(50)
+  priorityUpdated       Boolean   @default(false) @map("priority_updated")
+  startDate             DateTime? @map("start_date") @db.Date
+  startDateUpdated      Boolean   @default(false) @map("start_date_updated")
+  endDate               DateTime? @map("end_date") @db.Date
+  endDateUpdated        Boolean   @default(false) @map("end_date_updated")
+  status                String    @db.VarChar(50)
+  statusUpdated         Boolean   @default(false) @map("status_updated")
+  phase                 String    @db.VarChar(100)
+  phaseUpdated          Boolean   @default(false) @map("phase_updated")
+  trelloLink            String?   @map("trello_link") @db.Text
+  trelloLinkUpdated     Boolean   @default(false) @map("trello_link_updated")
+  prototypeLink         String?   @map("prototype_link") @db.Text
+  prototypeLinkUpdated  Boolean   @default(false) @map("prototype_link_updated")
+  slackLink             String?   @map("slack_link") @db.Text
+  slackLinkUpdated      Boolean   @default(false) @map("slack_link_updated")
+  checkboxBc            Int?      @map("checkbox_bc") @db.SmallInt
+  checkboxBcUpdated     Boolean   @default(false) @map("checkbox_bc_updated")
+  checkboxTrello        Int?      @map("checkbox_trello") @db.SmallInt
+  checkboxTrelloUpdated Boolean   @default(false) @map("checkbox_trello_updated")
+  checkboxWa            Int?      @map("checkbox_wa") @db.SmallInt
+  checkboxWaUpdated     Boolean   @default(false) @map("checkbox_wa_updated")
+  checkboxWs            Int?      @map("checkbox_ws") @db.SmallInt
+  checkboxWsUpdated     Boolean   @default(false) @map("checkbox_ws_updated")
+  estimatedDays         Int?      @map("estimated_days")
+  estimatedDaysUpdated  Boolean   @default(false) @map("estimated_days_updated")
+  actualDays            Float?    @map("actual_days") @db.DoublePrecision
+  actualDaysUpdated     Boolean   @default(false) @map("actual_days_updated")
+  notes                 String?   @db.Text
+  notesUpdated          Boolean   @default(false) @map("notes_updated")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([projectCode], map: "idx_project_reports_code")
+  @@index([leadEngineer, status], map: "idx_project_reports_lead_status")
+  @@map("project_reports")
+}
+
+model AddProject {
+  id             BigInt    @id @default(autoincrement())
+  projectCode    String?   @map("project_code") @db.VarChar(50)
+  projectName    String    @map("project_name") @db.VarChar(255)
+  priority       String?   @db.VarChar(50)
+  status         String?   @default("Not started") @db.VarChar(50)
+  leadEngineer   String?   @map("lead_engineer") @db.VarChar(255)
+  phase          String?   @db.VarChar(100)
+  trelloLink     String?   @map("trello_link") @db.Text
+  prototypeLink  String?   @map("prototype_link") @db.Text
+  slackLink      String?   @map("slack_link") @db.Text
+  estimatedDays  Int?      @map("estimated_days")
+  actualDays     Float?    @map("actual_days") @db.DoublePrecision
+  startDate      DateTime? @map("start_date") @db.Date
+  endDate        DateTime? @map("end_date") @db.Date
+  checkboxBc     Int?      @map("checkbox_bc") @db.SmallInt
+  checkboxTrello Int?      @map("checkbox_trello") @db.SmallInt
+  checkboxWa     Int?      @map("checkbox_wa") @db.SmallInt
+  checkboxWs     Int?      @map("checkbox_ws") @db.SmallInt
+  notes          String?   @db.Text
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  createdById    String?   @map("created_by_id") @db.VarChar(50)
+  createdByName  String?   @map("created_by_name") @db.VarChar(255)
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  updatedById    String?   @map("updated_by_id") @db.VarChar(50)
+  updatedByName  String?   @map("updated_by_name") @db.VarChar(255)
+  fmpAdded       Boolean   @default(false) @map("fmp_added")
+  fmpAddedAt     DateTime? @map("fmp_added_at") @db.Timestamptz
+  fmpAddedById   String?   @map("fmp_added_by_id") @db.VarChar(50)
+  fmpAddedByName String?   @map("fmp_added_by_name") @db.VarChar(255)
+  isExported     Boolean?  @default(false) @map("is_exported")
+
+  createdBy  Employee? @relation("AddProjectCreatedBy", fields: [createdById], references: [employeeId], onDelete: SetNull)
+  updatedBy  Employee? @relation("AddProjectUpdatedBy", fields: [updatedById], references: [employeeId], onDelete: SetNull)
+  fmpAddedBy Employee? @relation("AddProjectFmpAddedBy", fields: [fmpAddedById], references: [employeeId], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)], map: "idx_add_project_created_at")
+  @@index([fmpAdded], map: "idx_add_project_fmp_added")
+  @@index([isExported], map: "idx_add_project_is_exported")
+  @@index([status], map: "idx_add_project_status")
+  @@map("add_project")
+}
+
+model Holiday {
+  id          Int       @id @default(autoincrement())
+  holidayDate DateTime  @map("holiday_date") @db.Date
+  holidayName String    @map("holiday_name") @db.VarChar(255)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  createdBy   String?   @map("created_by") @db.VarChar(50)
+  updatedBy   String?   @map("updated_by") @db.VarChar(50)
+  deletedAt   DateTime? @map("deleted_at") @db.Timestamptz
+
+  creator    Employee?                  @relation("HolidayCreatedBy", fields: [createdBy], references: [employeeId], onDelete: SetNull)
+  updater    Employee?                  @relation("HolidayUpdatedBy", fields: [updatedBy], references: [employeeId], onDelete: SetNull)
+  exclusions EmployeeHolidayExclusion[]
+
+  @@index([holidayDate], map: "idx_holidays_date")
+  @@map("holidays")
+}
+
+model EmployeeHolidayExclusion {
+  id         Int      @id @default(autoincrement())
+  employeeId String   @map("employee_id") @db.VarChar(50)
+  holidayId  Int      @map("holiday_id")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz
+  createdBy  String?  @map("created_by") @db.VarChar(50)
+
+  employee Employee  @relation(fields: [employeeId], references: [employeeId], onDelete: Cascade)
+  holiday  Holiday   @relation(fields: [holidayId], references: [id], onDelete: Cascade)
+  creator  Employee? @relation("ExclusionCreatedBy", fields: [createdBy], references: [employeeId], onDelete: SetNull)
+
+  @@unique([employeeId, holidayId], map: "uq_emp_holiday_exclusion")
+  @@index([employeeId, holidayId], map: "idx_exclusions_emp_holiday")
+  @@map("employee_holiday_exclusions")
+}
+
+model AppSetting {
+  key       String   @id @db.VarChar(100)
+  value     String   @db.Text
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("app_settings")
+}
+
+model TimesheetReminderLog {
+  id            BigInt    @id @default(autoincrement())
+  employeeId    String    @map("employee_id") @db.VarChar(50)
+  employeeEmail String    @map("employee_email") @db.VarChar(255)
+  weekStartDate DateTime  @map("week_start_date") @db.Date
+  reminderType  String    @map("reminder_type") @db.VarChar(20)
+  missingDays   Json?     @map("missing_days")
+  status        Int       @default(0) @db.SmallInt
+  errorMessage  String?   @map("error_message") @db.Text
+  sentAt        DateTime? @map("sent_at") @db.Timestamp
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamp
+
+  @@index([employeeId, weekStartDate], map: "idx_ts_reminder_logs_emp_week")
+  @@index([status], map: "idx_ts_reminder_logs_status")
+  @@map("timesheet_reminder_logs")
+}
+
+model ProjectUpdateReminderLog {
+  id             BigInt    @id @default(autoincrement())
+  employeeId     String    @map("employee_id") @db.VarChar(50)
+  recipientEmail String    @map("recipient_email") @db.VarChar(255)
+  projectIds     Json?     @map("project_ids")
+  emailSubject   String?   @map("email_subject") @db.VarChar(500)
+  emailBody      String?   @map("email_body") @db.Text
+  status         Int       @default(0) @db.SmallInt
+  errorMessage   String?   @map("error_message") @db.Text
+  sentAt         DateTime? @map("sent_at") @db.Timestamp
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamp
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamp
+
+  @@index([employeeId], map: "idx_pu_reminder_logs_emp_id")
+  @@index([status], map: "idx_pu_reminder_logs_status")
+  @@index([sentAt], map: "idx_pu_reminder_logs_sent_at")
+  @@map("project_update_reminder_logs")
+}
+
+model ReportEmailHistory {
+  id                Int      @id @default(autoincrement())
+  sentAt            DateTime @default(now()) @map("sent_at") @db.Timestamp
+  recipientEmails   String   @map("recipient_emails") @db.Text
+  reportPeriodStart DateTime @map("report_period_start") @db.Date
+  reportPeriodEnd   DateTime @map("report_period_end") @db.Date
+  status            Int      @default(0)
+  errorMessage      String?  @map("error_message") @db.Text
+  triggerType       String   @default("manual") @map("trigger_type") @db.VarChar(20)
+  sentBy            String?  @map("sent_by") @db.VarChar(100)
+  emailSubject      String?  @map("email_subject") @db.Text
+  totalEmployees    Int?     @map("total_employees")
+  totalEntries      Int?     @map("total_entries")
+  totalProjects     Int?     @map("total_projects")
+  totalDays         Decimal? @map("total_days") @db.Decimal(10, 2)
+
+  @@index([sentAt(sort: Desc)], map: "idx_report_email_history_sent_at")
+  @@index([status], map: "idx_report_email_history_status")
+  @@map("report_email_history")
+}
+
+model User2fa {
+  id                  BigInt    @id @default(autoincrement())
+  userId              String    @map("user_id") @db.Text
+  username            String    @unique @db.Text
+  userType            String    @map("user_type") @db.Text
+  twoFaEnabled        Boolean   @default(false) @map("two_fa_enabled")
+  setupVerified       Boolean   @default(false) @map("setup_verified")
+  encryptedSecret     String?   @map("encrypted_secret") @db.Text
+  recoveryCodesHashed Json      @default("[]") @map("recovery_codes_hashed")
+  lastUsedTimestep    BigInt?   @map("last_used_timestep")
+  failedAttempts      Int       @default(0) @map("failed_attempts")
+  lockedUntil         DateTime? @map("locked_until") @db.Timestamptz
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+  lastVerifiedAt      DateTime? @map("last_verified_at") @db.Timestamptz
+
+  @@index([username], map: "idx_user_2fa_username")
+  @@index([userId], map: "idx_user_2fa_user_id")
+  @@map("user_2fa")
+}
+
+model TwoFactorAuditLog {
+  id             BigInt   @id @default(autoincrement())
+  eventType      String   @map("event_type") @db.Text
+  actorUsername  String   @map("actor_username") @db.Text
+  targetUsername String   @map("target_username") @db.Text
+  userType       String   @map("user_type") @db.Text
+  details        String?  @db.Text
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([targetUsername], map: "idx_2fa_audit_target")
+  @@index([createdAt(sort: Desc)], map: "idx_2fa_audit_created")
+  @@map("two_factor_audit_logs")
+}

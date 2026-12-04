@@ -1,0 +1,508 @@
+import { prisma } from "@/lib/prisma";
+import { AppError } from "@/lib/apiResponse";
+import { decryptFernet, encryptFernet } from "@/lib/crypto";
+import {
+  DEFAULT_TIMEZONE,
+  LEAVE_TYPES,
+  formatPhaseLabel,
+  normalizePhaseToCode,
+} from "@/config/constants";
+import {
+  enumerateDates,
+  formatUtcDate,
+  getTodayInTimezone,
+  getWeekBounds,
+  parseUtcDate,
+} from "@/lib/dates";
+import type { AuthenticatedContext } from "@/lib/rbac";
+
+export interface TimesheetRowDto {
+  id: string; // numeric string or "HOLIDAY-<hid>-<empId>"
+  isVirtualHoliday: boolean;
+  holidayId?: number;
+  empId: string;
+  empName: string;
+  projectCode: string;
+  projectName: string;
+  date: string;
+  hours: number;
+  phase: string;
+  phaseLabel: string;
+  projectStatus: string;
+  comment: string;
+}
+
+async function checkDateConflictsForWorkLog(
+  employeeId: string,
+  dateStr: string
+): Promise<void> {
+  const dt = parseUtcDate(dateStr);
+
+  // 1. Check Leave conflict
+  const leaveRow = await prisma.timesheet.findFirst({
+    where: {
+      empId: employeeId,
+      date: dt,
+      projectCode: { startsWith: "LEAVE-" },
+    },
+  });
+  if (leaveRow) {
+    throw new AppError(
+      409,
+      "LEAVE_CONFLICT",
+      `You already have approved leave (${leaveRow.projectCode}) logged on ${dateStr}. Remove the leave entry before logging work hours.`
+    );
+  }
+
+  // 2. Check active un-excluded Holiday conflict
+  const activeHoliday = await prisma.holiday.findFirst({
+    where: {
+      holidayDate: dt,
+      isActive: true,
+      deletedAt: null,
+    },
+  });
+
+  if (activeHoliday) {
+    const exclusion = await prisma.employeeHolidayExclusion.findUnique({
+      where: {
+        employeeId_holidayId: {
+          employeeId,
+          holidayId: activeHoliday.id,
+        },
+      },
+    });
+
+    if (!exclusion) {
+      throw new AppError(
+        409,
+        "HOLIDAY_CONFLICT",
+        `This date (${dateStr}) is configured as a Holiday ('${activeHoliday.holidayName}'). If you worked on this day, please remove the holiday entry from your timesheet first.`
+      );
+    }
+  }
+}
+
+export async function listTimesheets(
+  actor: AuthenticatedContext,
+  options: {
+    startDate: string;
+    endDate: string;
+    empId?: string;
+    projectCode?: string;
+    includeHolidays?: boolean;
+  }
+): Promise<TimesheetRowDto[]> {
+  const targetEmpId = actor.isAdmin ? options.empId : actor.employeeId;
+  const startDt = parseUtcDate(options.startDate);
+  const endDt = parseUtcDate(options.endDate);
+
+  const [rows, activeHolidays, exclusions, targetEmployees] = await Promise.all([
+    prisma.timesheet.findMany({
+      where: {
+        date: { gte: startDt, lte: endDt },
+        ...(targetEmpId ? { empId: targetEmpId } : {}),
+        ...(options.projectCode ? { projectCode: options.projectCode } : {}),
+      },
+      orderBy: [{ date: "desc" }, { id: "desc" }],
+    }),
+    options.includeHolidays !== false
+      ? prisma.holiday.findMany({
+          where: {
+            holidayDate: { gte: startDt, lte: endDt },
+            isActive: true,
+            deletedAt: null,
+          },
+        })
+      : Promise.resolve([]),
+    options.includeHolidays !== false
+      ? prisma.employeeHolidayExclusion.findMany({
+          where: targetEmpId ? { employeeId: targetEmpId } : undefined,
+        })
+      : Promise.resolve([]),
+    options.includeHolidays !== false && !options.projectCode
+      ? prisma.employee.findMany({
+          where: {
+            status: 1,
+            employeeId: targetEmpId ? targetEmpId : { notIn: ["admin", "ADMIN"] },
+          },
+          select: { employeeId: true, employeeName: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const dtos: TimesheetRowDto[] = rows.map((r) => {
+    const pCode = r.projectCode || "";
+    const isHolidayRow = pCode === "HOLIDAY" || pCode.startsWith("HOLIDAY-");
+    const parsedHolidayId = pCode.startsWith("HOLIDAY-")
+      ? Number(pCode.replace("HOLIDAY-", ""))
+      : undefined;
+
+    return {
+      id: String(r.id),
+      isVirtualHoliday: false,
+      holidayId: parsedHolidayId && !Number.isNaN(parsedHolidayId) ? parsedHolidayId : undefined,
+      empId: r.empId || "",
+      empName: r.empName || "",
+      projectCode: pCode,
+      projectName: decryptFernet(r.projectName),
+      date: formatUtcDate(r.date),
+      hours: r.hours,
+      phase: r.phase || "",
+      phaseLabel: isHolidayRow ? "Holiday" : formatPhaseLabel(r.phase),
+      projectStatus: r.projectStatus || "",
+      comment: r.comment || "",
+    };
+  });
+
+  // Dynamically synthesize missing un-excluded holidays
+  if (options.includeHolidays !== false && activeHolidays.length > 0 && !options.projectCode) {
+    const exclusionSet = new Set(exclusions.map((e) => `${e.employeeId}::${e.holidayId}`));
+    const existingHolidayKey = new Set(
+      dtos
+        .filter((d) => d.projectCode === "HOLIDAY" || d.projectCode.startsWith("HOLIDAY-"))
+        .map((d) => `${d.empId}::${d.date}`)
+    );
+
+    for (const h of activeHolidays) {
+      const hDateStr = formatUtcDate(h.holidayDate);
+      for (const emp of targetEmployees) {
+        if (exclusionSet.has(`${emp.employeeId}::${h.id}`)) continue;
+        if (existingHolidayKey.has(`${emp.employeeId}::${hDateStr}`)) continue;
+        dtos.push({
+          id: `HOLIDAY-${h.id}-${emp.employeeId}`,
+          isVirtualHoliday: true,
+          holidayId: h.id,
+          empId: emp.employeeId,
+          empName: emp.employeeName,
+          projectCode: `HOLIDAY-${h.id}`,
+          projectName: h.holidayName,
+          date: hDateStr,
+          hours: 8.0,
+          phase: "Holiday",
+          phaseLabel: "Holiday",
+          projectStatus: "Holiday",
+          comment: `Company Holiday: ${h.holidayName}`,
+        });
+      }
+    }
+  }
+
+  dtos.sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return Number(b.id) - Number(a.id);
+  });
+
+  return dtos;
+}
+
+export async function createTimesheetEntry(
+  actor: AuthenticatedContext,
+  input: {
+    projectCode: string;
+    date: string;
+    hours: number;
+    phase: string;
+    comment: string;
+  }
+) {
+  const today = getTodayInTimezone(DEFAULT_TIMEZONE);
+  const { sunday } = getWeekBounds(today);
+
+  if (input.date > sunday) {
+    throw new AppError(
+      400,
+      "FUTURE_WEEK_DISALLOWED",
+      `Cannot log hours beyond the current week (ending ${sunday}).`
+    );
+  }
+
+  await checkDateConflictsForWorkLog(actor.employeeId, input.date);
+
+  const project = await prisma.project.findUnique({
+    where: { projectCode: input.projectCode },
+  });
+  if (!project) {
+    throw new AppError(404, "PROJECT_NOT_FOUND", `Project '${input.projectCode}' not found.`);
+  }
+
+  const decryptedName = decryptFernet(project.projectName);
+  const phaseCode = normalizePhaseToCode(input.phase);
+
+  const created = await prisma.timesheet.create({
+    data: {
+      empId: actor.employeeId,
+      empName: actor.employeeName,
+      projectCode: project.projectCode,
+      projectName: encryptFernet(decryptedName),
+      date: parseUtcDate(input.date),
+      hours: input.hours,
+      phase: phaseCode,
+      projectStatus: project.status || "In progress",
+      comment: input.comment.trim(),
+    },
+  });
+
+  return {
+    id: created.id,
+    message: "Entry added successfully.",
+  };
+}
+
+export async function updateTimesheetEntry(
+  actor: AuthenticatedContext,
+  idParam: string,
+  input: {
+    projectCode?: string;
+    date?: string;
+    hours?: number;
+    phase?: string;
+    comment?: string;
+  }
+) {
+  if (idParam.startsWith("HOLIDAY-")) {
+    throw new AppError(400, "CANNOT_EDIT_HOLIDAY", "Holiday rows cannot be edited. Delete to override.");
+  }
+
+  const id = Number(idParam);
+  if (!Number.isInteger(id)) {
+    throw new AppError(400, "INVALID_ID", "Invalid timesheet entry ID.");
+  }
+
+  const existing = await prisma.timesheet.findUnique({ where: { id } });
+  if (!existing) {
+    throw new AppError(404, "ENTRY_NOT_FOUND", "Timesheet entry not found.");
+  }
+
+  if (!actor.isAdmin && existing.empId !== actor.employeeId) {
+    throw new AppError(403, "FORBIDDEN", "You can only edit your own timesheet entries.");
+  }
+
+  const existingDateStr = formatUtcDate(existing.date);
+  const nextDateStr = input.date ?? existingDateStr;
+
+  if (!actor.isAdmin) {
+    const today = getTodayInTimezone(DEFAULT_TIMEZONE);
+    const { monday, sunday } = getWeekBounds(today);
+    if (existingDateStr < monday || existingDateStr > sunday) {
+      throw new AppError(
+        403,
+        "WEEK_LOCKED",
+        `Employees can only edit entries within the current week (${monday} to ${sunday}).`
+      );
+    }
+    if (nextDateStr < monday || nextDateStr > sunday) {
+      throw new AppError(
+        403,
+        "WEEK_LOCKED",
+        `Updated date must remain within the current week (${monday} to ${sunday}).`
+      );
+    }
+  }
+
+  const isLeave = (existing.projectCode || "").startsWith("LEAVE-");
+  if (!isLeave && nextDateStr !== existingDateStr && existing.empId) {
+    await checkDateConflictsForWorkLog(existing.empId, nextDateStr);
+  }
+
+  let nextProjectName = existing.projectName;
+  let nextProjectStatus = existing.projectStatus;
+  let nextProjectCode = existing.projectCode;
+
+  if (input.projectCode && input.projectCode !== existing.projectCode) {
+    const proj = await prisma.project.findUnique({ where: { projectCode: input.projectCode } });
+    if (!proj) throw new AppError(404, "PROJECT_NOT_FOUND", "Selected project not found.");
+    nextProjectCode = proj.projectCode;
+    nextProjectName = encryptFernet(decryptFernet(proj.projectName));
+    nextProjectStatus = proj.status || "In progress";
+  }
+
+  await prisma.timesheet.update({
+    where: { id },
+    data: {
+      projectCode: nextProjectCode,
+      projectName: nextProjectName,
+      projectStatus: nextProjectStatus,
+      ...(input.date ? { date: parseUtcDate(input.date) } : {}),
+      ...(input.hours !== undefined ? { hours: input.hours } : {}),
+      ...(input.phase !== undefined ? { phase: normalizePhaseToCode(input.phase) } : {}),
+      ...(input.comment !== undefined ? { comment: input.comment.trim() } : {}),
+    },
+  });
+
+  return { message: "Timesheet entry updated successfully." };
+}
+
+export async function deleteOrOverrideTimesheetEntry(
+  actor: AuthenticatedContext,
+  idParam: string
+) {
+  // Handle virtual holiday ID: "HOLIDAY-<holidayId>-<employeeId>"
+  if (idParam.startsWith("HOLIDAY-")) {
+    const parts = idParam.split("-");
+    const holidayId = Number(parts[1]);
+    const targetEmpId = parts.slice(2).join("-") || actor.employeeId;
+    if (!Number.isInteger(holidayId)) {
+      throw new AppError(400, "INVALID_ID", "Invalid holiday identifier.");
+    }
+    if (!actor.isAdmin && targetEmpId !== actor.employeeId) {
+      throw new AppError(403, "FORBIDDEN", "Cannot override another employee's holiday.");
+    }
+
+    await prisma.$transaction([
+      prisma.employeeHolidayExclusion.upsert({
+        where: { employeeId_holidayId: { employeeId: targetEmpId, holidayId } },
+        update: {},
+        create: { employeeId: targetEmpId, holidayId, createdBy: actor.employeeId },
+      }),
+      prisma.timesheet.deleteMany({
+        where: { empId: targetEmpId, projectCode: `HOLIDAY-${holidayId}` },
+      }),
+    ]);
+
+    return { message: "Holiday entry removed from your timesheet." };
+  }
+
+  const id = Number(idParam);
+  if (!Number.isInteger(id)) {
+    throw new AppError(400, "INVALID_ID", "Invalid timesheet entry ID.");
+  }
+
+  const existing = await prisma.timesheet.findUnique({ where: { id } });
+  if (!existing) {
+    throw new AppError(404, "ENTRY_NOT_FOUND", "Timesheet entry not found.");
+  }
+
+  if (!actor.isAdmin && existing.empId !== actor.employeeId) {
+    throw new AppError(403, "FORBIDDEN", "You can only delete your own timesheet entries.");
+  }
+
+  const pCode = existing.projectCode || "";
+  if (pCode.startsWith("HOLIDAY-") && existing.empId) {
+    const holidayId = Number(pCode.replace("HOLIDAY-", ""));
+    if (Number.isInteger(holidayId)) {
+      await prisma.$transaction([
+        prisma.employeeHolidayExclusion.upsert({
+          where: { employeeId_holidayId: { employeeId: existing.empId, holidayId } },
+          update: {},
+          create: {
+            employeeId: existing.empId,
+            holidayId,
+            createdBy: actor.employeeId,
+          },
+        }),
+        prisma.timesheet.delete({ where: { id } }),
+      ]);
+      return { message: "Holiday entry removed and excluded for this employee." };
+    }
+  }
+
+  if (!actor.isAdmin) {
+    const today = getTodayInTimezone(DEFAULT_TIMEZONE);
+    const { monday, sunday } = getWeekBounds(today);
+    const entryDate = formatUtcDate(existing.date);
+    if (entryDate < monday || entryDate > sunday) {
+      throw new AppError(
+        403,
+        "WEEK_LOCKED",
+        `Employees can only delete entries within the current week (${monday} to ${sunday}).`
+      );
+    }
+  }
+
+  await prisma.timesheet.delete({ where: { id } });
+  return { message: "Timesheet entry deleted successfully." };
+}
+
+export async function duplicateTimesheetEntry(actor: AuthenticatedContext, idParam: string) {
+  if (idParam.startsWith("HOLIDAY-")) {
+    throw new AppError(400, "CANNOT_DUPLICATE_HOLIDAY", "Holiday entries cannot be duplicated.");
+  }
+  const id = Number(idParam);
+  if (!Number.isInteger(id)) throw new AppError(400, "INVALID_ID", "Invalid entry ID.");
+
+  const existing = await prisma.timesheet.findUnique({ where: { id } });
+  if (!existing) throw new AppError(404, "ENTRY_NOT_FOUND", "Timesheet entry not found.");
+
+  if (!actor.isAdmin && existing.empId !== actor.employeeId) {
+    throw new AppError(403, "FORBIDDEN", "You can only duplicate your own entries.");
+  }
+
+  const entryDate = formatUtcDate(existing.date);
+  const pCode = existing.projectCode || "";
+  if (!pCode.startsWith("LEAVE-") && pCode !== "HOLIDAY" && existing.empId) {
+    await checkDateConflictsForWorkLog(existing.empId, entryDate);
+  }
+
+  const copy = await prisma.timesheet.create({
+    data: {
+      empId: existing.empId,
+      empName: existing.empName,
+      projectCode: existing.projectCode,
+      projectName: existing.projectName,
+      date: existing.date,
+      hours: existing.hours,
+      phase: existing.phase,
+      projectStatus: existing.projectStatus,
+      comment: existing.comment,
+    },
+  });
+
+  return { id: copy.id, message: "Entry duplicated successfully." };
+}
+
+export async function createLeaveRange(
+  actor: AuthenticatedContext,
+  input: {
+    leaveTypeCode: "LEAVE-CL" | "LEAVE-SL" | "LEAVE-PL" | "LEAVE-UL" | "HOLIDAY";
+    startDate: string;
+    endDate: string;
+    comment?: string;
+  }
+) {
+  const leaveMeta = LEAVE_TYPES.find((l) => l.code === input.leaveTypeCode);
+  if (!leaveMeta) {
+    throw new AppError(400, "INVALID_LEAVE_TYPE", "Invalid leave type selected.");
+  }
+
+  const dates = enumerateDates(input.startDate, input.endDate);
+  if (dates.length === 0 || dates.length > 60) {
+    throw new AppError(400, "INVALID_DATE_RANGE", "Leave range must be between 1 and 60 days.");
+  }
+
+  const isHoliday = input.leaveTypeCode === "HOLIDAY";
+  const statusLabel = isHoliday ? "Holiday" : "Approved Leave";
+  const encryptedName = encryptFernet(leaveMeta.name);
+  const commentText = input.comment?.trim() || leaveMeta.name;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.project.upsert({
+      where: { projectCode: leaveMeta.code },
+      update: {},
+      create: {
+        projectCode: leaveMeta.code,
+        projectName: encryptedName,
+        status: isHoliday ? "Holiday" : "Leave",
+      },
+    });
+
+    await tx.timesheet.createMany({
+      data: dates.map((d) => ({
+        empId: actor.employeeId,
+        empName: actor.employeeName,
+        projectCode: leaveMeta.code,
+        projectName: encryptedName,
+        date: parseUtcDate(d),
+        hours: 8.0,
+        phase: isHoliday ? "Holiday" : "1",
+        projectStatus: statusLabel,
+        comment: commentText,
+      })),
+    });
+  });
+
+  return {
+    message: `Logged ${dates.length} day(s) of ${leaveMeta.name}.`,
+    daysCount: dates.length,
+  };
+}

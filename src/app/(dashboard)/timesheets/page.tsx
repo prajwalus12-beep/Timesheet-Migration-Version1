@@ -1,0 +1,901 @@
+"use client";
+
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  CalendarPlus,
+  Copy,
+  Download,
+  Edit2,
+  Mail,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
+import { LEAVE_TYPES, TIMESHEET_PHASES } from "@/config/constants";
+
+interface CurrentUser {
+  employeeId: string;
+  employeeName: string;
+  isAdmin: boolean;
+  isActive: boolean;
+}
+
+interface TimesheetEntry {
+  id: string;
+  isVirtualHoliday: boolean;
+  holidayId?: number;
+  empId: string;
+  empName: string;
+  projectCode: string;
+  projectName: string;
+  date: string;
+  hours: number;
+  phase: string;
+  phaseLabel: string;
+  projectStatus: string;
+  comment: string;
+}
+
+interface ProjectOption {
+  projectCode: string;
+  projectName: string;
+  status: string;
+}
+
+interface EmployeeOption {
+  employeeId: string;
+  employeeName: string;
+}
+
+const PAGE_SIZE = 10;
+
+export default function TimesheetsPage() {
+  const [user, setUser] = useState<CurrentUser | null>(null);
+  const [entries, setEntries] = useState<TimesheetEntry[]>([]);
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
+  const [employees, setEmployees] = useState<EmployeeOption[]>([]);
+  const [range, setRange] = useState<{ startDate: string; endDate: string }>({
+    startDate: "",
+    endDate: "",
+  });
+
+  const [preset, setPreset] = useState<string>("this_week");
+  const [customStart, setCustomStart] = useState<string>("");
+  const [customEnd, setCustomEnd] = useState<string>("");
+  const [filterEmpId, setFilterEmpId] = useState<string>("");
+  const [filterProjectCode, setFilterProjectCode] = useState<string>("");
+  const [sortBy, setSortBy] = useState<"date" | "projectCode" | "projectName">("date");
+  const [page, setPage] = useState(1);
+
+  const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Add / Edit Entry Modal state
+  const [entryModalOpen, setEntryModalOpen] = useState(false);
+  const [editingEntry, setEditingEntry] = useState<TimesheetEntry | null>(null);
+  const [statusGroup, setStatusGroup] = useState<"IN_PROGRESS" | "COMPLETE">("IN_PROGRESS");
+  const [projectSearch, setProjectSearch] = useState("");
+  const [formProjectCode, setFormProjectCode] = useState("");
+  const [formDate, setFormDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [formHours, setFormHours] = useState("8");
+  const [formPhase, setFormPhase] = useState("3");
+  const [formComment, setFormComment] = useState("");
+  const [savingEntry, setSavingEntry] = useState(false);
+
+  // Leave Modal state
+  const [leaveModalOpen, setLeaveModalOpen] = useState(false);
+  const [leaveCode, setLeaveCode] = useState<string>("LEAVE-CL");
+  const [leaveStart, setLeaveStart] = useState(() => new Date().toISOString().slice(0, 10));
+  const [leaveEnd, setLeaveEnd] = useState(() => new Date().toISOString().slice(0, 10));
+  const [leaveComment, setLeaveComment] = useState("");
+  const [savingLeave, setSavingLeave] = useState(false);
+
+  // Admin reminder state
+  const [forceResend, setForceResend] = useState(false);
+  const [sendingReminders, setSendingReminders] = useState(false);
+
+  const showToast = (type: "ok" | "err", text: string) => {
+    setToast({ type, text });
+    setTimeout(() => setToast(null), 5000);
+  };
+
+  const loadTimesheets = useCallback(async () => {
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams({ preset });
+      if (preset === "custom" && customStart && customEnd) {
+        qs.set("startDate", customStart);
+        qs.set("endDate", customEnd);
+      }
+      if (filterEmpId) qs.set("empId", filterEmpId);
+      if (filterProjectCode) qs.set("projectCode", filterProjectCode);
+
+      const res = await fetch(`/api/timesheets?${qs.toString()}`);
+      const data = await res.json();
+      if (!res.ok) {
+        showToast("err", data?.error?.message || "Failed to load timesheets.");
+      } else {
+        setEntries(data.entries || []);
+        if (data.range) setRange(data.range);
+        setPage(1);
+      }
+    } catch {
+      showToast("err", "Network error loading timesheets.");
+    } finally {
+      setLoading(false);
+    }
+  }, [preset, customStart, customEnd, filterEmpId, filterProjectCode]);
+
+  useEffect(() => {
+    Promise.all([
+      fetch("/api/auth/me").then((r) => r.json()),
+      fetch("/api/projects").then((r) => r.json()),
+      fetch("/api/employees?excludeAdmin=true").then((r) => r.json()),
+    ]).then(([meData, projData, empData]) => {
+      if (meData.user) setUser(meData.user);
+      setProjects(projData.projects || []);
+      setEmployees(empData.employees || []);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (preset === "custom" && (!customStart || !customEnd)) return;
+    loadTimesheets();
+  }, [loadTimesheets, preset, customStart, customEnd]);
+
+  const sortedEntries = useMemo(() => {
+    const copy = [...entries];
+    copy.sort((a, b) => {
+      if (sortBy === "projectCode") return a.projectCode.localeCompare(b.projectCode);
+      if (sortBy === "projectName") return a.projectName.localeCompare(b.projectName);
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return 0;
+    });
+    return copy;
+  }, [entries, sortBy]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedEntries.length / PAGE_SIZE));
+  const pagedEntries = sortedEntries.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const totalHours = entries.reduce((acc, e) => acc + e.hours, 0);
+
+  const pickerProjects = useMemo(() => {
+    const q = projectSearch.trim().toLowerCase();
+    return projects.filter((p) => {
+      const isComplete = p.status.toLowerCase() === "complete";
+      if (statusGroup === "COMPLETE" && !isComplete) return false;
+      if (statusGroup === "IN_PROGRESS" && isComplete) return false;
+      if (!q) return true;
+      return (
+        p.projectCode.toLowerCase().includes(q) || p.projectName.toLowerCase().includes(q)
+      );
+    });
+  }, [projects, statusGroup, projectSearch]);
+
+  function openAddModal() {
+    setEditingEntry(null);
+    setStatusGroup("IN_PROGRESS");
+    setProjectSearch("");
+    const firstActive = projects.find((p) => p.status.toLowerCase() !== "complete");
+    setFormProjectCode(firstActive?.projectCode || "");
+    setFormDate(new Date().toISOString().slice(0, 10));
+    setFormHours("8");
+    setFormPhase("3");
+    setFormComment("");
+    setEntryModalOpen(true);
+  }
+
+  function openEditModal(entry: TimesheetEntry) {
+    setEditingEntry(entry);
+    setFormProjectCode(entry.projectCode);
+    setFormDate(entry.date);
+    setFormHours(String(entry.hours));
+    setFormPhase(entry.phase || "3");
+    setFormComment(entry.comment);
+    setEntryModalOpen(true);
+  }
+
+  async function handleSaveEntry(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingEntry(true);
+    try {
+      const payload = {
+        projectCode: formProjectCode,
+        date: formDate,
+        hours: Number(formHours),
+        phase: formPhase,
+        comment: formComment,
+      };
+      const url = editingEntry
+        ? `/api/timesheets/${encodeURIComponent(editingEntry.id)}`
+        : "/api/timesheets";
+      const method = editingEntry ? "PATCH" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast("err", data?.error?.message || "Could not save entry.");
+      } else {
+        setEntryModalOpen(false);
+        showToast("ok", data.message || "Saved.");
+        loadTimesheets();
+      }
+    } catch {
+      showToast("err", "Network error saving entry.");
+    } finally {
+      setSavingEntry(false);
+    }
+  }
+
+  async function handleSaveLeave(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingLeave(true);
+    try {
+      const res = await fetch("/api/timesheets/leave", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          leaveTypeCode: leaveCode,
+          startDate: leaveStart,
+          endDate: leaveEnd,
+          comment: leaveComment,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast("err", data?.error?.message || "Could not log leave.");
+      } else {
+        setLeaveModalOpen(false);
+        showToast("ok", data.message || "Leave logged.");
+        loadTimesheets();
+      }
+    } catch {
+      showToast("err", "Network error logging leave.");
+    } finally {
+      setSavingLeave(false);
+    }
+  }
+
+  async function handleDuplicate(entry: TimesheetEntry) {
+    const res = await fetch(`/api/timesheets/${encodeURIComponent(entry.id)}/duplicate`, {
+      method: "POST",
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast("err", data?.error?.message || "Unable to duplicate entry.");
+    } else {
+      showToast("ok", "Entry duplicated.");
+      loadTimesheets();
+    }
+  }
+
+  async function handleDelete(entry: TimesheetEntry) {
+    const label = entry.projectCode.startsWith("HOLIDAY")
+      ? `Remove holiday '${entry.projectName}' on ${entry.date} so you can log work?`
+      : `Delete entry for ${entry.projectCode} on ${entry.date}?`;
+    if (!confirm(label)) return;
+
+    const res = await fetch(`/api/timesheets/${encodeURIComponent(entry.id)}`, {
+      method: "DELETE",
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast("err", data?.error?.message || "Unable to delete entry.");
+    } else {
+      showToast("ok", data.message || "Removed.");
+      loadTimesheets();
+    }
+  }
+
+  async function handleSendReminders() {
+    setSendingReminders(true);
+    try {
+      const res = await fetch("/api/timesheets/reminders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ forceResend }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast("err", data?.error?.message || "Failed to send reminders.");
+      } else {
+        showToast(
+          "ok",
+          `Reminders complete — Sent: ${data.sentCount}, Skipped: ${data.skippedCount}, Failed: ${data.failedCount}`
+        );
+      }
+    } finally {
+      setSendingReminders(false);
+    }
+  }
+
+  const exportUrl = useMemo(() => {
+    const qs = new URLSearchParams({ preset });
+    if (preset === "custom" && customStart && customEnd) {
+      qs.set("startDate", customStart);
+      qs.set("endDate", customEnd);
+    }
+    if (filterEmpId) qs.set("empId", filterEmpId);
+    if (filterProjectCode) qs.set("projectCode", filterProjectCode);
+    return `/api/timesheets/export?${qs.toString()}`;
+  }, [preset, customStart, customEnd, filterEmpId, filterProjectCode]);
+
+  return (
+    <div className="space-y-5">
+      {toast && (
+        <div
+          className={`rounded-xl border px-4 py-3 text-sm font-medium ${
+            toast.type === "ok"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-800"
+          }`}
+        >
+          {toast.text}
+        </div>
+      )}
+
+      {/* Action Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div>
+          <p className="text-sm font-semibold text-slate-900">
+            Showing {entries.length} entry/entries · {totalHours.toFixed(1)} hrs total
+          </p>
+          {range.startDate && (
+            <p className="text-xs text-slate-500">
+              Period: {range.startDate} to {range.endDate}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {user && !user.isAdmin && user.isActive && (
+            <>
+              <button
+                onClick={openAddModal}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                <Plus className="h-4 w-4" />
+                Add Entry
+              </button>
+              <button
+                onClick={() => setLeaveModalOpen(true)}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+              >
+                <CalendarPlus className="h-4 w-4" />
+                Add Leave
+              </button>
+            </>
+          )}
+
+          {user?.isAdmin && (
+            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1">
+              <label className="flex items-center gap-1.5 text-xs text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={forceResend}
+                  onChange={(e) => setForceResend(e.target.checked)}
+                />
+                Force resend
+              </label>
+              <button
+                onClick={handleSendReminders}
+                disabled={sendingReminders}
+                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                {sendingReminders ? "Sending..." : "Send Reminder"}
+              </button>
+            </div>
+          )}
+
+          <a
+            href={exportUrl}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <Download className="h-4 w-4" />
+            Export .xlsx
+          </a>
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-5">
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-600">Date Period</label>
+          <select
+            value={preset}
+            onChange={(e) => setPreset(e.target.value)}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="this_week">This Week</option>
+            <option value="last_week">Last Week</option>
+            <option value="current_cycle">Current 4-Week Cycle</option>
+            <option value="previous_cycle">Previous 4-Week Cycle</option>
+            <option value="custom">Custom Range</option>
+          </select>
+        </div>
+
+        {preset === "custom" && (
+          <>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">Start Date</label>
+              <input
+                type="date"
+                value={customStart}
+                onChange={(e) => setCustomStart(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-600">End Date</label>
+              <input
+                type="date"
+                value={customEnd}
+                onChange={(e) => setCustomEnd(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+          </>
+        )}
+
+        {user?.isAdmin && (
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600">Employee</label>
+            <select
+              value={filterEmpId}
+              onChange={(e) => setFilterEmpId(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+              <option value="">All Employees</option>
+              {employees.map((emp) => (
+                <option key={emp.employeeId} value={emp.employeeId}>
+                  {emp.employeeName}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-600">Project</label>
+          <select
+            value={filterProjectCode}
+            onChange={(e) => setFilterProjectCode(e.target.value)}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="">All Projects</option>
+            {projects.map((p) => (
+              <option key={p.projectCode} value={p.projectCode}>
+                {p.projectCode} — {p.projectName}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-600">Sort By</label>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as "date" | "projectCode" | "projectName")}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          >
+            <option value="date">Date (Newest first)</option>
+            <option value="projectCode">Project Code</option>
+            <option value="projectName">Project Name</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Entries List: Mobile Cards + Desktop Table */}
+      {loading ? (
+        <div className="h-48 animate-pulse rounded-xl bg-white border border-slate-200" />
+      ) : pagedEntries.length === 0 ? (
+        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+          No timesheet entries found for the selected filters.
+        </div>
+      ) : (
+        <>
+          {/* Mobile Cards */}
+          <div className="space-y-3 md:hidden">
+            {pagedEntries.map((entry) => (
+              <div
+                key={entry.id}
+                className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="inline-block rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
+                      {entry.date}
+                    </span>
+                    <span className="ml-2 font-mono text-xs font-semibold text-blue-700">
+                      {entry.projectCode}
+                    </span>
+                  </div>
+                  <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-bold text-blue-700">
+                    {entry.hours}h
+                  </span>
+                </div>
+                <p className="mt-2 text-sm font-semibold text-slate-900">{entry.projectName}</p>
+                {user?.isAdmin && (
+                  <p className="text-xs text-slate-500">Employee: {entry.empName}</p>
+                )}
+                <p className="mt-1 text-xs text-slate-600">{entry.comment}</p>
+                <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2">
+                  <span className="text-xs font-medium text-slate-500">{entry.phaseLabel}</span>
+                  {user?.isActive && (
+                    <div className="flex gap-1">
+                      {!entry.projectCode.startsWith("HOLIDAY") && (
+                        <>
+                          <button
+                            onClick={() => openEditModal(entry)}
+                            className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+                            aria-label="Edit"
+                          >
+                            <Edit2 className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDuplicate(entry)}
+                            className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
+                            aria-label="Duplicate"
+                          >
+                            <Copy className="h-4 w-4" />
+                          </button>
+                        </>
+                      )}
+                      <button
+                        onClick={() => handleDelete(entry)}
+                        className="flex h-10 w-10 items-center justify-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
+                        aria-label="Delete"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop Table */}
+          <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs md:block">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-600">
+                <tr>
+                  <th className="px-4 py-3">Date</th>
+                  {user?.isAdmin && <th className="px-4 py-3">Employee</th>}
+                  <th className="px-4 py-3">Project</th>
+                  <th className="px-4 py-3">Phase / Hrs</th>
+                  <th className="px-4 py-3">Comment</th>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {pagedEntries.map((entry) => (
+                  <tr key={entry.id} className="hover:bg-slate-50/70">
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-700">
+                      {entry.date}
+                    </td>
+                    {user?.isAdmin && (
+                      <td className="px-4 py-3 text-xs font-medium text-slate-800">
+                        {entry.empName}
+                      </td>
+                    )}
+                    <td className="px-4 py-3">
+                      <span className="font-mono text-xs font-semibold text-blue-700">
+                        {entry.projectCode}
+                      </span>
+                      <div className="text-xs font-medium text-slate-900">{entry.projectName}</div>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <span className="inline-block rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
+                        {entry.phaseLabel}
+                      </span>
+                      <span className="ml-2 font-semibold text-slate-900">{entry.hours}h</span>
+                    </td>
+                    <td className="max-w-xs truncate px-4 py-3 text-xs text-slate-600">
+                      {entry.comment}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      {user?.isActive && (
+                        <div className="inline-flex items-center gap-1">
+                          {!entry.projectCode.startsWith("HOLIDAY") && (
+                            <>
+                              <button
+                                onClick={() => openEditModal(entry)}
+                                title="Edit"
+                                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                              >
+                                <Edit2 className="h-4 w-4" />
+                              </button>
+                              <button
+                                onClick={() => handleDuplicate(entry)}
+                                title="Duplicate"
+                                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-emerald-600"
+                              >
+                                <Copy className="h-4 w-4" />
+                              </button>
+                            </>
+                          )}
+                          <button
+                            onClick={() => handleDelete(entry)}
+                            title={
+                              entry.projectCode.startsWith("HOLIDAY")
+                                ? "Remove Holiday Override"
+                                : "Delete"
+                            }
+                            className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination */}
+          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+            <span>
+              Page {page} of {totalPages}
+            </span>
+            <div className="flex gap-2">
+              <button
+                disabled={page <= 1}
+                onClick={() => setPage((p) => p - 1)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <button
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => p + 1)}
+                className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Add / Edit Entry Modal */}
+      {entryModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900">
+                {editingEntry ? "Edit Timesheet Entry" : "Add Timesheet Entry"}
+              </h2>
+              <button
+                onClick={() => setEntryModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEntry} className="space-y-4">
+              {!editingEntry && (
+                <div className="grid grid-cols-2 gap-2 rounded-lg bg-slate-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setStatusGroup("IN_PROGRESS")}
+                    className={`rounded-md py-1.5 text-xs font-semibold ${
+                      statusGroup === "IN_PROGRESS"
+                        ? "bg-white text-blue-700 shadow-xs"
+                        : "text-slate-600"
+                    }`}
+                  >
+                    In-Progress Projects
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStatusGroup("COMPLETE")}
+                    className={`rounded-md py-1.5 text-xs font-semibold ${
+                      statusGroup === "COMPLETE"
+                        ? "bg-white text-blue-700 shadow-xs"
+                        : "text-slate-600"
+                    }`}
+                  >
+                    Complete Projects
+                  </button>
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Search & Select Project
+                </label>
+                {!editingEntry && (
+                  <input
+                    type="text"
+                    placeholder="Filter by code or name..."
+                    value={projectSearch}
+                    onChange={(e) => setProjectSearch(e.target.value)}
+                    className="mb-2 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
+                  />
+                )}
+                <select
+                  value={formProjectCode}
+                  onChange={(e) => setFormProjectCode(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  required
+                >
+                  <option value="">Select project...</option>
+                  {(editingEntry ? projects : pickerProjects).map((p) => (
+                    <option key={p.projectCode} value={p.projectCode}>
+                      {p.projectCode} — {p.projectName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Date</label>
+                  <input
+                    type="date"
+                    value={formDate}
+                    onChange={(e) => setFormDate(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Hours</label>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    step="0.25"
+                    min="0.25"
+                    max="24"
+                    value={formHours}
+                    onChange={(e) => setFormHours(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Phase</label>
+                  <select
+                    value={formPhase}
+                    onChange={(e) => setFormPhase(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  >
+                    {TIMESHEET_PHASES.map((ph) => (
+                      <option key={ph.code} value={ph.code}>
+                        {ph.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Comment (required, max 400 chars)
+                </label>
+                <textarea
+                  rows={3}
+                  maxLength={400}
+                  value={formComment}
+                  onChange={(e) => setFormComment(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  placeholder="Describe work completed..."
+                  required
+                />
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEntryModalOpen(false)}
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEntry}
+                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {savingEntry ? "Saving..." : editingEntry ? "Save Changes" : "Add Entry"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Leave Modal */}
+      {leaveModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-slate-900">Add Leave / Holiday</h2>
+              <button
+                onClick={() => setLeaveModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveLeave} className="space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">Leave Type</label>
+                <select
+                  value={leaveCode}
+                  onChange={(e) => setLeaveCode(e.target.value)}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  {LEAVE_TYPES.map((lt) => (
+                    <option key={lt.code} value={lt.code}>
+                      {lt.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">Start Date</label>
+                  <input
+                    type="date"
+                    value={leaveStart}
+                    onChange={(e) => setLeaveStart(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">End Date</label>
+                  <input
+                    type="date"
+                    value={leaveEnd}
+                    onChange={(e) => setLeaveEnd(e.target.value)}
+                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    required
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Optional Note
+                </label>
+                <input
+                  type="text"
+                  maxLength={400}
+                  value={leaveComment}
+                  onChange={(e) => setLeaveComment(e.target.value)}
+                  placeholder="Optional leave description..."
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLeaveModalOpen(false)}
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingLeave}
+                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                >
+                  {savingLeave ? "Saving..." : "Submit Leave"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
