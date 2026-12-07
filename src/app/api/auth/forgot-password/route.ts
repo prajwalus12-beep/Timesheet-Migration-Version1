@@ -11,7 +11,7 @@ const resetWithTempSchema = z
   .object({
     email: z.string().trim().email("Please enter a valid email address."),
     tempPassword: z.string().min(1, "Temporary password is required."),
-    newPassword: z.string().min(12, "New password must be at least 12 characters."),
+    newPassword: z.string().min(1, "New password is required."),
     confirmPassword: z.string().min(1, "Please confirm your new password."),
   })
   .refine((d) => d.newPassword === d.confirmPassword, {

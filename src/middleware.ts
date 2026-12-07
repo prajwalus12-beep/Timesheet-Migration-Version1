@@ -5,7 +5,7 @@ import {
   unsealEdgeToken,
 } from "@/lib/sessionEdge";
 
-const PUBLIC_PAGES = new Set(["/login", "/2fa/setup", "/2fa/verify"]);
+const PUBLIC_PAGES = new Set(["/login", "/2fa/setup", "/2fa/verify", "/api-docs"]);
 
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -43,7 +43,7 @@ export async function middleware(request: NextRequest) {
     }
   }
 
-  if (pathname.startsWith("/api/auth/")) {
+  if (pathname.startsWith("/api/auth/") || pathname === "/api/docs") {
     return NextResponse.next();
   }
 

@@ -15,6 +15,16 @@ export function sanitizeSpreadsheetCell(value: unknown): string | number {
   return str;
 }
 
+export function toNumericOrSanitizedCell(value: unknown): string | number {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0;
+  const str = String(value).trim();
+  if (/^\d+(\.\d+)?$/.test(str)) {
+    return Number(str);
+  }
+  return sanitizeSpreadsheetCell(str);
+}
+
 function autoFitColumns(sheet: ExcelJS.Worksheet, minWidth = 10, maxWidth = 48) {
   sheet.columns.forEach((col) => {
     let maxLen = minWidth;
@@ -44,28 +54,28 @@ export async function buildCleanTimesheetXlsx(rows: TimesheetExportRow[]): Promi
 
   ws.addRow([
     "Date",
-    "Employee ID",
-    "Employee Name",
-    "Project Code",
-    "Project Name",
-    "Phase",
-    "Hours",
+    "Emp_Code",
+    "Emp_Name",
+    "Project_Code",
+    "Project_Name",
     "Status",
+    "Phases",
     "Comment",
+    "Hours",
   ]);
   ws.getRow(1).font = { bold: true };
 
   for (const r of rows) {
     ws.addRow([
       r.date,
-      sanitizeSpreadsheetCell(r.empId),
+      toNumericOrSanitizedCell(r.empId),
       sanitizeSpreadsheetCell(r.empName),
-      sanitizeSpreadsheetCell(r.projectCode),
+      toNumericOrSanitizedCell(r.projectCode),
       sanitizeSpreadsheetCell(r.projectName),
-      sanitizeSpreadsheetCell(formatPhaseLabel(r.phase)),
-      r.hours,
       sanitizeSpreadsheetCell(r.projectStatus),
+      sanitizeSpreadsheetCell(formatPhaseLabel(r.phase)),
       sanitizeSpreadsheetCell(r.comment),
+      r.hours,
     ]);
   }
 

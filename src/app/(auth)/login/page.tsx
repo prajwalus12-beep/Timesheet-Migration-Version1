@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Lock, Mail, User, X } from "lucide-react";
+import { isWeakPassword, WEAK_PASSWORD_WARNING } from "@/lib/passwordWarning";
 
 interface LoginUserOption {
   username: string;
@@ -328,14 +329,21 @@ export default function LoginPage() {
                   placeholder="Temporary password from email"
                   className="input-field w-full px-3 py-2 text-sm"
                 />
-                <input
-                  type="password"
-                  required
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="New password (min 12 complex chars)"
-                  className="input-field w-full px-3 py-2 text-sm"
-                />
+                <div>
+                  <input
+                    type="password"
+                    required
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="New password"
+                    className="input-field w-full px-3 py-2 text-sm"
+                  />
+                  {isWeakPassword(newPassword) && (
+                    <p className="mt-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-800">
+                      {WEAK_PASSWORD_WARNING}
+                    </p>
+                  )}
+                </div>
                 <input
                   type="password"
                   required

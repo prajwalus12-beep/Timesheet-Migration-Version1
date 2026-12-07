@@ -34,6 +34,7 @@ interface TimesheetEntry {
   phaseLabel: string;
   projectStatus: string;
   comment: string;
+  isLocked?: boolean;
 }
 
 interface ProjectOption {
@@ -76,7 +77,8 @@ export default function TimesheetsPage() {
   const [statusGroup, setStatusGroup] = useState<"IN_PROGRESS" | "COMPLETE">("IN_PROGRESS");
   const [projectSearch, setProjectSearch] = useState("");
   const [formProjectCode, setFormProjectCode] = useState("");
-  const [formDate, setFormDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [formDates, setFormDates] = useState<string[]>(() => [new Date().toISOString().slice(0, 10)]);
+  const [pendingDate, setPendingDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [formHours, setFormHours] = useState("8");
   const [formPhase, setFormPhase] = useState("3");
   const [formComment, setFormComment] = useState("");
@@ -130,11 +132,16 @@ export default function TimesheetsPage() {
     Promise.all([
       fetch("/api/auth/me").then((r) => r.json()),
       fetch("/api/projects").then((r) => r.json()),
-      fetch("/api/employees?excludeAdmin=true").then((r) => r.json()),
-    ]).then(([meData, projData, empData]) => {
-      if (meData.user) setUser(meData.user);
+    ]).then(([meData, projData]) => {
+      if (meData.user) {
+        setUser(meData.user);
+        if (meData.user.isAdmin) {
+          fetch("/api/employees?excludeAdmin=true")
+            .then((r) => r.json())
+            .then((empData) => setEmployees(empData.employees || []));
+        }
+      }
       setProjects(projData.projects || []);
-      setEmployees(empData.employees || []);
     });
   }, []);
 
@@ -172,12 +179,14 @@ export default function TimesheetsPage() {
   }, [projects, statusGroup, projectSearch]);
 
   function openAddModal() {
+    const todayStr = new Date().toISOString().slice(0, 10);
     setEditingEntry(null);
     setStatusGroup("IN_PROGRESS");
     setProjectSearch("");
     const firstActive = projects.find((p) => p.status.toLowerCase() !== "complete");
     setFormProjectCode(firstActive?.projectCode || "");
-    setFormDate(new Date().toISOString().slice(0, 10));
+    setFormDates([todayStr]);
+    setPendingDate(todayStr);
     setFormHours("8");
     setFormPhase("3");
     setFormComment("");
@@ -187,11 +196,21 @@ export default function TimesheetsPage() {
   function openEditModal(entry: TimesheetEntry) {
     setEditingEntry(entry);
     setFormProjectCode(entry.projectCode);
-    setFormDate(entry.date);
+    setFormDates([entry.date]);
+    setPendingDate(entry.date);
     setFormHours(String(entry.hours));
     setFormPhase(entry.phase || "3");
     setFormComment(entry.comment);
     setEntryModalOpen(true);
+  }
+
+  function addDateToSelection(dateStr: string) {
+    if (!dateStr) return;
+    setFormDates((prev) => (prev.includes(dateStr) ? prev : [...prev, dateStr].sort()));
+  }
+
+  function removeDateFromSelection(dateStr: string) {
+    setFormDates((prev) => (prev.length > 1 ? prev.filter((d) => d !== dateStr) : prev));
   }
 
   async function handleSaveEntry(e: React.FormEvent) {
@@ -200,7 +219,7 @@ export default function TimesheetsPage() {
     try {
       const payload = {
         projectCode: formProjectCode,
-        date: formDate,
+        dates: formDates,
         hours: Number(formHours),
         phase: formPhase,
         comment: formComment,
@@ -525,7 +544,7 @@ export default function TimesheetsPage() {
                 <p className="mt-1 text-xs text-slate-600">{entry.comment}</p>
                 <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2">
                   <span className="text-xs font-medium text-slate-500">{entry.phaseLabel}</span>
-                  {user?.isActive && (
+                  {user?.isActive && !entry.isLocked ? (
                     <div className="flex gap-1">
                       {!entry.projectCode.startsWith("HOLIDAY") && (
                         <>
@@ -553,7 +572,11 @@ export default function TimesheetsPage() {
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
-                  )}
+                  ) : entry.isLocked ? (
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500">
+                      Locked (Read-Only)
+                    </span>
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -599,7 +622,7 @@ export default function TimesheetsPage() {
                       {entry.comment}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
-                      {user?.isActive && (
+                      {user?.isActive && !entry.isLocked ? (
                         <div className="inline-flex items-center gap-1">
                           {!entry.projectCode.startsWith("HOLIDAY") && (
                             <>
@@ -631,7 +654,11 @@ export default function TimesheetsPage() {
                             <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
-                      )}
+                      ) : entry.isLocked ? (
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500">
+                          Locked
+                        </span>
+                      ) : null}
                     </td>
                   </tr>
                 ))}
@@ -736,17 +763,51 @@ export default function TimesheetsPage() {
                 </select>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Date</label>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-slate-700">
+                  Dates ({formDates.length} selected)
+                </label>
+                <div className="flex gap-2">
                   <input
                     type="date"
-                    value={formDate}
-                    onChange={(e) => setFormDate(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                    required
+                    value={pendingDate}
+                    onChange={(e) => {
+                      setPendingDate(e.target.value);
+                      addDateToSelection(e.target.value);
+                    }}
+                    className="input-field flex-1 px-3 py-2 text-sm"
                   />
+                  <button
+                    type="button"
+                    onClick={() => addDateToSelection(pendingDate)}
+                    className="btn-secondary px-3 py-2 text-xs font-semibold"
+                  >
+                    + Add Date
+                  </button>
                 </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {formDates.map((d) => (
+                    <span
+                      key={d}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F1F4F9] px-2.5 py-0.5 font-mono text-xs font-medium text-[#10182C]"
+                    >
+                      {d}
+                      {formDates.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeDateFromSelection(d)}
+                          className="ml-0.5 text-[#718096] hover:text-red-600"
+                          aria-label={`Remove ${d}`}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">Hours</label>
                   <input
@@ -757,7 +818,7 @@ export default function TimesheetsPage() {
                     max="24"
                     value={formHours}
                     onChange={(e) => setFormHours(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="input-field w-full px-3 py-2 text-sm"
                     required
                   />
                 </div>
@@ -766,7 +827,7 @@ export default function TimesheetsPage() {
                   <select
                     value={formPhase}
                     onChange={(e) => setFormPhase(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                    className="input-field w-full px-3 py-2 text-sm"
                   >
                     {TIMESHEET_PHASES.map((ph) => (
                       <option key={ph.code} value={ph.code}>

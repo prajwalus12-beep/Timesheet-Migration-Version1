@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { isWeakPassword, WEAK_PASSWORD_WARNING } from "@/lib/passwordWarning";
 import {
   BarChart3,
   Clock,
@@ -344,7 +345,7 @@ export function DashboardShell({
               </button>
             </div>
             <p className="mb-4 text-xs text-[#718096]">
-              Must be at least 12 characters with uppercase, lowercase, digit, and special character.
+              Enter your current password and choose a new password.
             </p>
             <form onSubmit={handleChangePassword} className="space-y-3">
               <div>
@@ -370,6 +371,11 @@ export function DashboardShell({
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="input-field w-full px-3 py-2 text-sm"
                 />
+                {isWeakPassword(newPassword) && (
+                  <p className="mt-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-800">
+                    {WEAK_PASSWORD_WARNING}
+                  </p>
+                )}
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-[#111827]">

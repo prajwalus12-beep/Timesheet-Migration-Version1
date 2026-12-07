@@ -35,7 +35,7 @@ export const loginSchema = z.object({
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, "Current password is required."),
-    newPassword: z.string().min(12, "New password must be at least 12 characters."),
+    newPassword: z.string().min(1, "New password is required."),
     confirmPassword: z.string().min(1, "Please confirm your new password."),
   })
   .refine((d) => d.newPassword === d.confirmPassword, {
@@ -54,6 +54,7 @@ export const createEmployeeSchema = z.object({
   slackId: z.string().trim().max(100).optional().nullable(),
   empType: z.enum(EMPLOYEE_TYPES).default("Full-Time Employee"),
   status: z.number().int().min(0).max(1).default(1),
+  password: z.string().optional(),
 });
 
 export const updateEmployeeSchema = z.object({
@@ -62,31 +63,38 @@ export const updateEmployeeSchema = z.object({
   slackId: z.string().trim().max(100).optional().nullable(),
   empType: z.enum(EMPLOYEE_TYPES).optional(),
   status: z.number().int().min(0).max(1).optional(),
-  resetPassword: z.string().min(12).optional(),
+  resetPassword: z.string().min(1).optional(),
 });
 
 export const adminSet2faSchema = z.object({
   enabled: z.boolean(),
 });
 
-export const createTimesheetSchema = z.object({
-  projectCode: z.string().trim().min(1, "Project is required.").max(50),
-  date: z.string().regex(dateRegex, "Date must be YYYY-MM-DD."),
-  hours: z
-    .number()
-    .gt(0, "Hours must be greater than 0.")
-    .lte(MAX_HOURS_PER_ENTRY, `Hours cannot exceed ${MAX_HOURS_PER_ENTRY}.`),
-  phase: z.string().trim().min(1, "Phase is required.").max(20),
-  comment: z
-    .string()
-    .trim()
-    .min(1, "Comment is required. Please provide details before submitting.")
-    .max(MAX_COMMENT_LENGTH, `Comment cannot exceed ${MAX_COMMENT_LENGTH} characters.`),
-});
+export const createTimesheetSchema = z
+  .object({
+    projectCode: z.string().trim().min(1, "Project is required.").max(50),
+    date: z.string().regex(dateRegex, "Date must be YYYY-MM-DD.").optional(),
+    dates: z.array(z.string().regex(dateRegex, "Each date must be YYYY-MM-DD.")).optional(),
+    hours: z
+      .number()
+      .gt(0, "Hours must be greater than 0.")
+      .lte(MAX_HOURS_PER_ENTRY, `Hours cannot exceed ${MAX_HOURS_PER_ENTRY}.`),
+    phase: z.string().trim().min(1, "Phase is required.").max(20),
+    comment: z
+      .string()
+      .trim()
+      .min(1, "Comment is required. Please provide details before submitting.")
+      .max(MAX_COMMENT_LENGTH, `Comment cannot exceed ${MAX_COMMENT_LENGTH} characters.`),
+  })
+  .refine((d) => Boolean(d.date) || (Array.isArray(d.dates) && d.dates.length > 0), {
+    message: "At least one date is required.",
+    path: ["date"],
+  });
 
 export const updateTimesheetSchema = z.object({
   projectCode: z.string().trim().min(1).max(50).optional(),
   date: z.string().regex(dateRegex, "Date must be YYYY-MM-DD.").optional(),
+  dates: z.array(z.string().regex(dateRegex, "Each date must be YYYY-MM-DD.")).optional(),
   hours: z.number().gt(0).lte(MAX_HOURS_PER_ENTRY).optional(),
   phase: z.string().trim().min(1).max(20).optional(),
   comment: z.string().trim().min(1).max(MAX_COMMENT_LENGTH).optional(),

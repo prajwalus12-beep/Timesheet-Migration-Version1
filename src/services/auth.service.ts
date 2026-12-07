@@ -3,7 +3,6 @@ import { AppError } from "@/lib/apiResponse";
 import {
   generateSecurePassword,
   hashPassword,
-  validatePasswordStrength,
   verifyPassword,
 } from "@/lib/crypto";
 import { escapeHtml, sendMail } from "@/integrations/nodemailer";
@@ -154,11 +153,6 @@ export async function changeUserPassword(
   currentPassword: string,
   newPassword: string
 ) {
-  const strength = validatePasswordStrength(newPassword);
-  if (!strength.valid) {
-    throw new AppError(400, "WEAK_PASSWORD", strength.errors[0]);
-  }
-
   const user = await prisma.user.findFirst({
     where: { username: { equals: username, mode: "insensitive" } },
   });
@@ -237,11 +231,6 @@ export async function resetPasswordWithTemp(
   tempPassword: string,
   newPassword: string
 ) {
-  const strength = validatePasswordStrength(newPassword);
-  if (!strength.valid) {
-    throw new AppError(400, "WEAK_PASSWORD", strength.errors[0]);
-  }
-
   const emp = await prisma.employee.findFirst({
     where: { email: { equals: emailInput.trim(), mode: "insensitive" } },
     include: { user: true },

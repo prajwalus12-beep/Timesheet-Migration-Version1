@@ -10,6 +10,7 @@ import {
 import {
   enumerateDates,
   formatUtcDate,
+  getCurrentCycleDates,
   getTodayInTimezone,
   getWeekBounds,
   parseUtcDate,
@@ -30,57 +31,68 @@ export interface TimesheetRowDto {
   phaseLabel: string;
   projectStatus: string;
   comment: string;
+  isLocked?: boolean;
+}
+
+async function checkDatesConflictsForWorkLog(
+  employeeId: string,
+  dateStrs: string[]
+): Promise<void> {
+  if (dateStrs.length === 0) return;
+  const dateObjs = dateStrs.map((d) => parseUtcDate(d));
+
+  const [leaveRows, activeHolidays, exclusions] = await Promise.all([
+    prisma.timesheet.findMany({
+      where: {
+        empId: employeeId,
+        date: { in: dateObjs },
+        projectCode: { startsWith: "LEAVE-" },
+      },
+      select: { date: true, projectCode: true },
+    }),
+    prisma.holiday.findMany({
+      where: {
+        holidayDate: { in: dateObjs },
+        isActive: true,
+        deletedAt: null,
+      },
+      select: { id: true, holidayDate: true, holidayName: true },
+    }),
+    prisma.employeeHolidayExclusion.findMany({
+      where: { employeeId },
+      select: { holidayId: true },
+    }),
+  ]);
+
+  if (leaveRows.length > 0) {
+    const first = leaveRows[0];
+    throw new AppError(
+      409,
+      "LEAVE_CONFLICT",
+      `You already have approved leave (${first.projectCode}) logged on ${formatUtcDate(
+        first.date
+      )}. Remove the leave entry before logging work hours.`
+    );
+  }
+
+  const excludedIds = new Set(exclusions.map((e) => e.holidayId));
+  const blockingHoliday = activeHolidays.find((h) => !excludedIds.has(h.id));
+  if (blockingHoliday) {
+    throw new AppError(
+      409,
+      "HOLIDAY_CONFLICT",
+      `This date (${formatUtcDate(blockingHoliday.holidayDate)}) is configured as a Holiday ('${
+        blockingHoliday.holidayName
+      }'). If you worked on this day, please remove the holiday entry from your timesheet first.`
+    );
+  }
 }
 
 async function checkDateConflictsForWorkLog(
   employeeId: string,
   dateStr: string
 ): Promise<void> {
-  const dt = parseUtcDate(dateStr);
-
-  // 1. Check Leave conflict
-  const leaveRow = await prisma.timesheet.findFirst({
-    where: {
-      empId: employeeId,
-      date: dt,
-      projectCode: { startsWith: "LEAVE-" },
-    },
-  });
-  if (leaveRow) {
-    throw new AppError(
-      409,
-      "LEAVE_CONFLICT",
-      `You already have approved leave (${leaveRow.projectCode}) logged on ${dateStr}. Remove the leave entry before logging work hours.`
-    );
-  }
-
-  // 2. Check active un-excluded Holiday conflict
-  const activeHoliday = await prisma.holiday.findFirst({
-    where: {
-      holidayDate: dt,
-      isActive: true,
-      deletedAt: null,
-    },
-  });
-
-  if (activeHoliday) {
-    const exclusion = await prisma.employeeHolidayExclusion.findUnique({
-      where: {
-        employeeId_holidayId: {
-          employeeId,
-          holidayId: activeHoliday.id,
-        },
-      },
-    });
-
-    if (!exclusion) {
-      throw new AppError(
-        409,
-        "HOLIDAY_CONFLICT",
-        `This date (${dateStr}) is configured as a Holiday ('${activeHoliday.holidayName}'). If you worked on this day, please remove the holiday entry from your timesheet first.`
-      );
-    }
-  }
+  return checkDatesConflictsForWorkLog(employeeId, [dateStr]);
 }
 
 export async function listTimesheets(
@@ -188,64 +200,87 @@ export async function listTimesheets(
     }
   }
 
+  const currentCycle = getCurrentCycleDates(getTodayInTimezone(DEFAULT_TIMEZONE));
+
   dtos.sort((a, b) => {
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
     return Number(b.id) - Number(a.id);
   });
 
-  return dtos;
+  return dtos.map((d) => ({
+    ...d,
+    isLocked: !actor.isAdmin && d.date < currentCycle.startDate,
+  }));
 }
 
 export async function createTimesheetEntry(
   actor: AuthenticatedContext,
   input: {
     projectCode: string;
-    date: string;
+    date?: string;
+    dates?: string[];
     hours: number;
     phase: string;
     comment: string;
   }
 ) {
+  const targetDates = Array.from(
+    new Set(input.dates && input.dates.length > 0 ? input.dates : input.date ? [input.date] : [])
+  ).sort();
+
+  if (targetDates.length === 0) {
+    throw new AppError(400, "MISSING_DATE", "At least one date is required.");
+  }
+
   const today = getTodayInTimezone(DEFAULT_TIMEZONE);
   const { sunday } = getWeekBounds(today);
 
-  if (input.date > sunday) {
-    throw new AppError(
-      400,
-      "FUTURE_WEEK_DISALLOWED",
-      `Cannot log hours beyond the current week (ending ${sunday}).`
-    );
+  for (const d of targetDates) {
+    if (d > sunday) {
+      throw new AppError(
+        400,
+        "FUTURE_WEEK_DISALLOWED",
+        `Cannot log hours beyond the current week (ending ${sunday}).`
+      );
+    }
   }
 
-  await checkDateConflictsForWorkLog(actor.employeeId, input.date);
+  const [, project] = await Promise.all([
+    checkDatesConflictsForWorkLog(actor.employeeId, targetDates),
+    prisma.project.findUnique({
+      where: { projectCode: input.projectCode },
+    }),
+  ]);
 
-  const project = await prisma.project.findUnique({
-    where: { projectCode: input.projectCode },
-  });
   if (!project) {
     throw new AppError(404, "PROJECT_NOT_FOUND", `Project '${input.projectCode}' not found.`);
   }
 
-  const decryptedName = decryptFernet(project.projectName);
+  const encryptedName = encryptFernet(decryptFernet(project.projectName));
   const phaseCode = normalizePhaseToCode(input.phase);
+  const status = project.status || "In progress";
+  const comment = input.comment.trim();
 
-  const created = await prisma.timesheet.create({
-    data: {
+  await prisma.timesheet.createMany({
+    data: targetDates.map((d) => ({
       empId: actor.employeeId,
       empName: actor.employeeName,
       projectCode: project.projectCode,
-      projectName: encryptFernet(decryptedName),
-      date: parseUtcDate(input.date),
+      projectName: encryptedName,
+      date: parseUtcDate(d),
       hours: input.hours,
       phase: phaseCode,
-      projectStatus: project.status || "In progress",
-      comment: input.comment.trim(),
-    },
+      projectStatus: status,
+      comment,
+    })),
   });
 
   return {
-    id: created.id,
-    message: "Entry added successfully.",
+    count: targetDates.length,
+    message:
+      targetDates.length === 1
+        ? "Entry added successfully."
+        : `${targetDates.length} entries added successfully.`,
   };
 }
 
@@ -255,6 +290,7 @@ export async function updateTimesheetEntry(
   input: {
     projectCode?: string;
     date?: string;
+    dates?: string[];
     hours?: number;
     phase?: string;
     comment?: string;
@@ -279,10 +315,25 @@ export async function updateTimesheetEntry(
   }
 
   const existingDateStr = formatUtcDate(existing.date);
-  const nextDateStr = input.date ?? existingDateStr;
+  const targetDates = Array.from(
+    new Set(
+      input.dates && input.dates.length > 0
+        ? input.dates
+        : [input.date ?? existingDateStr]
+    )
+  ).sort();
+  const nextDateStr = targetDates[0];
 
   if (!actor.isAdmin) {
     const today = getTodayInTimezone(DEFAULT_TIMEZONE);
+    const currentCycle = getCurrentCycleDates(today);
+    if (existingDateStr < currentCycle.startDate) {
+      throw new AppError(
+        403,
+        "CYCLE_LOCKED",
+        `Entries from previous 4-week cycles (before ${currentCycle.startDate}) are locked and read-only.`
+      );
+    }
     const { monday, sunday } = getWeekBounds(today);
     if (existingDateStr < monday || existingDateStr > sunday) {
       throw new AppError(
@@ -291,18 +342,21 @@ export async function updateTimesheetEntry(
         `Employees can only edit entries within the current week (${monday} to ${sunday}).`
       );
     }
-    if (nextDateStr < monday || nextDateStr > sunday) {
-      throw new AppError(
-        403,
-        "WEEK_LOCKED",
-        `Updated date must remain within the current week (${monday} to ${sunday}).`
-      );
+    for (const d of targetDates) {
+      if (d < monday || d > sunday) {
+        throw new AppError(
+          403,
+          "WEEK_LOCKED",
+          `Updated dates must remain within the current week (${monday} to ${sunday}).`
+        );
+      }
     }
   }
 
   const isLeave = (existing.projectCode || "").startsWith("LEAVE-");
-  if (!isLeave && nextDateStr !== existingDateStr && existing.empId) {
-    await checkDateConflictsForWorkLog(existing.empId, nextDateStr);
+  const changedOrExtraDates = targetDates.filter((d) => d !== existingDateStr);
+  if (!isLeave && changedOrExtraDates.length > 0 && existing.empId) {
+    await checkDatesConflictsForWorkLog(existing.empId, changedOrExtraDates);
   }
 
   let nextProjectName = existing.projectName;
@@ -317,20 +371,48 @@ export async function updateTimesheetEntry(
     nextProjectStatus = proj.status || "In progress";
   }
 
-  await prisma.timesheet.update({
-    where: { id },
-    data: {
-      projectCode: nextProjectCode,
-      projectName: nextProjectName,
-      projectStatus: nextProjectStatus,
-      ...(input.date ? { date: parseUtcDate(input.date) } : {}),
-      ...(input.hours !== undefined ? { hours: input.hours } : {}),
-      ...(input.phase !== undefined ? { phase: normalizePhaseToCode(input.phase) } : {}),
-      ...(input.comment !== undefined ? { comment: input.comment.trim() } : {}),
-    },
+  const finalHours = input.hours ?? existing.hours;
+  const finalPhase = input.phase !== undefined ? normalizePhaseToCode(input.phase) : existing.phase;
+  const finalComment = input.comment !== undefined ? input.comment.trim() : existing.comment;
+  const extraDates = targetDates.slice(1);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.timesheet.update({
+      where: { id },
+      data: {
+        projectCode: nextProjectCode,
+        projectName: nextProjectName,
+        projectStatus: nextProjectStatus,
+        date: parseUtcDate(nextDateStr),
+        hours: finalHours,
+        phase: finalPhase,
+        comment: finalComment,
+      },
+    });
+
+    if (extraDates.length > 0) {
+      await tx.timesheet.createMany({
+        data: extraDates.map((d) => ({
+          empId: existing.empId,
+          empName: existing.empName,
+          projectCode: nextProjectCode,
+          projectName: nextProjectName,
+          date: parseUtcDate(d),
+          hours: finalHours,
+          phase: finalPhase,
+          projectStatus: nextProjectStatus,
+          comment: finalComment,
+        })),
+      });
+    }
   });
 
-  return { message: "Timesheet entry updated successfully." };
+  return {
+    message:
+      extraDates.length > 0
+        ? `Updated entry and created ${extraDates.length} additional date record(s).`
+        : "Timesheet entry updated successfully.",
+  };
 }
 
 export async function deleteOrOverrideTimesheetEntry(
@@ -399,8 +481,16 @@ export async function deleteOrOverrideTimesheetEntry(
 
   if (!actor.isAdmin) {
     const today = getTodayInTimezone(DEFAULT_TIMEZONE);
-    const { monday, sunday } = getWeekBounds(today);
+    const currentCycle = getCurrentCycleDates(today);
     const entryDate = formatUtcDate(existing.date);
+    if (entryDate < currentCycle.startDate) {
+      throw new AppError(
+        403,
+        "CYCLE_LOCKED",
+        `Entries from previous 4-week cycles (before ${currentCycle.startDate}) are locked and read-only.`
+      );
+    }
+    const { monday, sunday } = getWeekBounds(today);
     if (entryDate < monday || entryDate > sunday) {
       throw new AppError(
         403,

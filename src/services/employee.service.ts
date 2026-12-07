@@ -3,7 +3,6 @@ import { AppError } from "@/lib/apiResponse";
 import {
   generateSecurePassword,
   hashPassword,
-  validatePasswordStrength,
 } from "@/lib/crypto";
 
 export async function listEmployees(options: {
@@ -96,6 +95,7 @@ export async function createEmployee(input: {
   slackId?: string | null;
   empType: string;
   status: number;
+  password?: string;
 }) {
   const existingId = await prisma.employee.findUnique({
     where: { employeeId: input.employeeId },
@@ -119,7 +119,7 @@ export async function createEmployee(input: {
     username = `${baseUsername}_${input.employeeId.toLowerCase()}`;
   }
 
-  const initialPassword = generateSecurePassword(16);
+  const initialPassword = input.password?.trim() || generateSecurePassword(16);
   const hashedPassword = await hashPassword(initialPassword);
 
   const created = await prisma.$transaction(async (tx) => {
@@ -199,10 +199,6 @@ export async function updateEmployee(
 
   let newPasswordHash: string | null = null;
   if (input.resetPassword) {
-    const check = validatePasswordStrength(input.resetPassword);
-    if (!check.valid) {
-      throw new AppError(400, "WEAK_PASSWORD", check.errors[0]);
-    }
     newPasswordHash = await hashPassword(input.resetPassword);
   }
 

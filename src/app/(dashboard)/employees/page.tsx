@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Edit2, Search, Shield, UserPlus, X } from "lucide-react";
+import { Edit2, Eye, KeyRound, Search, Shield, UserPlus, X } from "lucide-react";
 import { EMPLOYEE_TYPES } from "@/config/constants";
+import { isWeakPassword, WEAK_PASSWORD_WARNING } from "@/lib/passwordWarning";
 
 interface EmployeeRecord {
   employeeId: string;
@@ -39,7 +40,15 @@ export default function EmployeesPage() {
   const [newEmail, setNewEmail] = useState("");
   const [newSlack, setNewSlack] = useState("");
   const [newType, setNewType] = useState<string>("Full-Time Employee");
+  const [newPassword, setNewPassword] = useState("");
   const [createdTempPass, setCreatedTempPass] = useState<string | null>(null);
+
+  // View Employee Modal
+  const [viewEmployee, setViewEmployee] = useState<EmployeeRecord | null>(null);
+
+  // Dedicated Change Password Modal
+  const [pwModalEmp, setPwModalEmp] = useState<EmployeeRecord | null>(null);
+  const [pwModalValue, setPwModalValue] = useState("");
 
   // Edit Employee Modal
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -93,6 +102,7 @@ export default function EmployeesPage() {
         slackId: newSlack || null,
         empType: newType,
         status: 1,
+        ...(newPassword.trim() ? { password: newPassword.trim() } : {}),
       }),
     });
     const data = await res.json();
@@ -105,6 +115,7 @@ export default function EmployeesPage() {
       setNewName("");
       setNewEmail("");
       setNewSlack("");
+      setNewPassword("");
       loadData();
     }
   }
@@ -254,13 +265,32 @@ export default function EmployeesPage() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      <button
-                        onClick={() => openEditModal(e)}
-                        className="btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-xs"
-                      >
-                        <Edit2 className="h-3.5 w-3.5" />
-                        Edit
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          onClick={() => setViewEmployee(e)}
+                          className="btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-xs"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          View
+                        </button>
+                        <button
+                          onClick={() => openEditModal(e)}
+                          className="btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-xs"
+                        >
+                          <Edit2 className="h-3.5 w-3.5" />
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => {
+                            setPwModalEmp(e);
+                            setPwModalValue("");
+                          }}
+                          className="btn-secondary inline-flex items-center gap-1 px-2.5 py-1 text-xs"
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                          Change Password
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -402,6 +432,23 @@ export default function EmployeesPage() {
                   </select>
                 </div>
               </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#111827]">
+                  Password (optional — leave blank to auto-generate)
+                </label>
+                <input
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Enter password or leave blank"
+                  className="input-field w-full px-3 py-2 text-sm"
+                />
+                {isWeakPassword(newPassword) && (
+                  <p className="mt-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-800">
+                    {WEAK_PASSWORD_WARNING}
+                  </p>
+                )}
+              </div>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -512,7 +559,7 @@ export default function EmployeesPage() {
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-[#111827]">
-                  Reset Password (optional, min 12 complex chars)
+                  Password (optional — leave blank to keep existing)
                 </label>
                 <input
                   disabled={editFieldsDisabled}
@@ -522,6 +569,11 @@ export default function EmployeesPage() {
                   placeholder="Leave blank to keep existing password"
                   className="input-field w-full px-3 py-2 text-sm disabled:bg-slate-100"
                 />
+                {isWeakPassword(editResetPassword) && (
+                  <p className="mt-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-800">
+                    {WEAK_PASSWORD_WARNING}
+                  </p>
+                )}
               </div>
               <div className="flex justify-end gap-2">
                 <button
@@ -533,6 +585,116 @@ export default function EmployeesPage() {
                 </button>
                 <button type="submit" className="btn-primary px-5 py-2 text-sm">
                   Save Changes
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* View Employee Modal */}
+      {viewEmployee && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10182C]/50 p-4">
+          <div className="card-surface w-full max-w-md p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-[#10182C]">Employee Details</h2>
+              <button
+                onClick={() => setViewEmployee(null)}
+                className="rounded-lg p-1 text-[#718096] hover:bg-[#F1F4F9]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <dl className="space-y-2.5 text-sm">
+              {[
+                ["Employee ID", viewEmployee.employeeId],
+                ["Full Name", viewEmployee.employeeName],
+                ["Username", viewEmployee.username],
+                ["Email", viewEmployee.email || "—"],
+                ["Slack ID", viewEmployee.slackId || "—"],
+                ["Employee Type", viewEmployee.empType],
+                ["Status", viewEmployee.status === 1 ? "Active" : "Inactive"],
+                ["2FA", viewEmployee.twoFaEnabled ? "Enabled" : "Disabled"],
+              ].map(([label, val]) => (
+                <div key={label} className="flex justify-between border-b border-[#E2E8F0] pb-1.5">
+                  <dt className="font-medium text-[#718096]">{label}</dt>
+                  <dd className="font-semibold text-[#111827]">{val}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-5 flex justify-end">
+              <button onClick={() => setViewEmployee(null)} className="btn-primary px-4 py-2 text-sm">
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Dedicated Change Employee Password Modal */}
+      {pwModalEmp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10182C]/50 p-4">
+          <div className="card-surface w-full max-w-md p-6 shadow-xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h2 className="text-lg font-bold text-[#10182C]">
+                Change Password ({pwModalEmp.employeeName})
+              </h2>
+              <button
+                onClick={() => setPwModalEmp(null)}
+                className="rounded-lg p-1 text-[#718096] hover:bg-[#F1F4F9]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const res = await fetch(
+                  `/api/employees/${encodeURIComponent(pwModalEmp.employeeId)}`,
+                  {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ resetPassword: pwModalValue }),
+                  }
+                );
+                const d = await res.json();
+                if (!res.ok) {
+                  showToast("err", d?.error?.message || "Failed to update password.");
+                } else {
+                  showToast("ok", d.message);
+                  setPwModalEmp(null);
+                }
+              }}
+              className="space-y-4"
+            >
+              <div>
+                <label className="mb-1 block text-xs font-medium text-[#111827]">
+                  New Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={pwModalValue}
+                  onChange={(e) => setPwModalValue(e.target.value)}
+                  placeholder="Enter new password"
+                  className="input-field w-full px-3 py-2 text-sm"
+                />
+                {isWeakPassword(pwModalValue) && (
+                  <p className="mt-1 rounded border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-800">
+                    {WEAK_PASSWORD_WARNING}
+                  </p>
+                )}
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPwModalEmp(null)}
+                  className="btn-secondary px-4 py-2 text-sm"
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn-primary px-4 py-2 text-sm">
+                  Update Password
                 </button>
               </div>
             </form>
