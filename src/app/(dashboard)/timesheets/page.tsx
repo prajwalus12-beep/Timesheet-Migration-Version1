@@ -508,84 +508,18 @@ export default function TimesheetsPage() {
         </div>
       </div>
 
-      {/* Entries List: Mobile Cards + Desktop Table */}
+      {/* Entries Table (Responsive across Mobile, Tablet, Desktop) */}
       {loading ? (
-        <div className="h-48 animate-pulse rounded-xl bg-white border border-slate-200" />
+        <div className="card-surface h-48 animate-pulse" />
       ) : pagedEntries.length === 0 ? (
-        <div className="rounded-xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+        <div className="card-surface p-8 text-center text-sm text-[#718096]">
           No timesheet entries found for the selected filters.
         </div>
       ) : (
-        <>
-          {/* Mobile Cards */}
-          <div className="space-y-3 md:hidden">
-            {pagedEntries.map((entry) => (
-              <div
-                key={entry.id}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span className="inline-block rounded bg-slate-100 px-2 py-0.5 font-mono text-xs font-semibold text-slate-700">
-                      {entry.date}
-                    </span>
-                    <span className="ml-2 font-mono text-xs font-semibold text-blue-700">
-                      {entry.projectCode}
-                    </span>
-                  </div>
-                  <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-bold text-blue-700">
-                    {entry.hours}h
-                  </span>
-                </div>
-                <p className="mt-2 text-sm font-semibold text-slate-900">{entry.projectName}</p>
-                {user?.isAdmin && (
-                  <p className="text-xs text-slate-500">Employee: {entry.empName}</p>
-                )}
-                <p className="mt-1 text-xs text-slate-600">{entry.comment}</p>
-                <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2">
-                  <span className="text-xs font-medium text-slate-500">{entry.phaseLabel}</span>
-                  {user?.isActive && !entry.isLocked ? (
-                    <div className="flex gap-1">
-                      {!entry.projectCode.startsWith("HOLIDAY") && (
-                        <>
-                          <button
-                            onClick={() => openEditModal(entry)}
-                            className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-                            aria-label="Edit"
-                          >
-                            <Edit2 className="h-4 w-4" />
-                          </button>
-                          <button
-                            onClick={() => handleDuplicate(entry)}
-                            className="flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50"
-                            aria-label="Duplicate"
-                          >
-                            <Copy className="h-4 w-4" />
-                          </button>
-                        </>
-                      )}
-                      <button
-                        onClick={() => handleDelete(entry)}
-                        className="flex h-10 w-10 items-center justify-center rounded-lg border border-red-200 text-red-600 hover:bg-red-50"
-                        aria-label="Delete"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ) : entry.isLocked ? (
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500">
-                      Locked (Read-Only)
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Desktop Table */}
-          <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs md:block">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-600">
+        <div className="card-surface overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-max min-w-full text-left text-sm">
+              <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#718096]">
                 <tr>
                   <th className="px-4 py-3">Date</th>
                   {user?.isAdmin && <th className="px-4 py-3">Employee</th>}
@@ -595,30 +529,30 @@ export default function TimesheetsPage() {
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#E2E8F0]">
                 {pagedEntries.map((entry) => (
-                  <tr key={entry.id} className="hover:bg-slate-50/70">
-                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-700">
+                  <tr key={entry.id} className="hover:bg-[#F8FAFC]">
+                    <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-[#111827]">
                       {entry.date}
                     </td>
                     {user?.isAdmin && (
-                      <td className="px-4 py-3 text-xs font-medium text-slate-800">
+                      <td className="whitespace-nowrap px-4 py-3 text-xs font-medium text-[#111827]">
                         {entry.empName}
                       </td>
                     )}
                     <td className="px-4 py-3">
-                      <span className="font-mono text-xs font-semibold text-blue-700">
+                      <span className="font-mono text-xs font-semibold text-[#10182C]">
                         {entry.projectCode}
                       </span>
-                      <div className="text-xs font-medium text-slate-900">{entry.projectName}</div>
+                      <div className="text-xs font-medium text-[#4B5563]">{entry.projectName}</div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
-                      <span className="inline-block rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
+                      <span className="inline-block rounded border border-[#E2E8F0] bg-[#F1F4F9] px-2 py-0.5 text-xs text-[#10182C]">
                         {entry.phaseLabel}
                       </span>
-                      <span className="ml-2 font-semibold text-slate-900">{entry.hours}h</span>
+                      <span className="ml-2 font-semibold text-[#111827]">{entry.hours}h</span>
                     </td>
-                    <td className="max-w-xs truncate px-4 py-3 text-xs text-slate-600">
+                    <td className="max-w-xs truncate px-4 py-3 text-xs text-[#718096]">
                       {entry.comment}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
@@ -629,14 +563,14 @@ export default function TimesheetsPage() {
                               <button
                                 onClick={() => openEditModal(entry)}
                                 title="Edit"
-                                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-blue-600"
+                                className="rounded-lg p-1.5 text-[#718096] hover:bg-[#F1F4F9] hover:text-[#10182C]"
                               >
                                 <Edit2 className="h-4 w-4" />
                               </button>
                               <button
                                 onClick={() => handleDuplicate(entry)}
                                 title="Duplicate"
-                                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-emerald-600"
+                                className="rounded-lg p-1.5 text-[#718096] hover:bg-[#F1F4F9] hover:text-emerald-600"
                               >
                                 <Copy className="h-4 w-4" />
                               </button>
@@ -649,7 +583,7 @@ export default function TimesheetsPage() {
                                 ? "Remove Holiday Override"
                                 : "Delete"
                             }
-                            className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                            className="rounded-lg p-1.5 text-[#718096] hover:bg-red-50 hover:text-red-600"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -667,28 +601,30 @@ export default function TimesheetsPage() {
           </div>
 
           {/* Pagination */}
-          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] bg-white px-4 py-3 text-xs text-[#718096]">
             <span>
-              Page {page} of {totalPages}
+              Showing {(page - 1) * PAGE_SIZE + 1}–
+              {Math.min(page * PAGE_SIZE, sortedEntries.length)} of {sortedEntries.length} · Page{" "}
+              {page} of {totalPages}
             </span>
             <div className="flex gap-2">
               <button
                 disabled={page <= 1}
                 onClick={() => setPage((p) => p - 1)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium disabled:opacity-40"
+                className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-40"
               >
                 Previous
               </button>
               <button
                 disabled={page >= totalPages}
                 onClick={() => setPage((p) => p + 1)}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium disabled:opacity-40"
+                className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-40"
               >
                 Next
               </button>
             </div>
           </div>
-        </>
+        </div>
       )}
 
       {/* Add / Edit Entry Modal */}
