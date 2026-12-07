@@ -12,6 +12,7 @@ import {
   KeyRound,
   LogOut,
   Menu,
+  Search,
   Settings,
   ShieldCheck,
   TableProperties,
@@ -38,7 +39,7 @@ interface NavItem {
   visible: boolean;
 }
 
-const HELP_BANNER_HINTS: Record<string, { title: string; subtitle: string }> = {
+const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
   "/timesheets": {
     title: "Timesheet Entries",
     subtitle: "Log work hours, multi-day leave, or override holidays for the current week.",
@@ -91,6 +92,7 @@ export function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [quickSearch, setQuickSearch] = useState("");
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -116,6 +118,13 @@ export function DashboardShell({
     { href: "/security-2fa", label: "2FA Security", icon: ShieldCheck, visible: true },
     { href: "/help", label: "Help Center", icon: HelpCircle, visible: true },
   ];
+
+  const initials = user.employeeName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || "")
+    .join("") || "U";
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -150,23 +159,36 @@ export function DashboardShell({
     }
   }
 
-  const banner = HELP_BANNER_HINTS[pathname] ?? {
+  function handleQuickSearchSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const q = quickSearch.trim().toLowerCase();
+    if (!q) return;
+    const match = navItems.find(
+      (item) => item.visible && item.label.toLowerCase().includes(q)
+    );
+    if (match) {
+      router.push(match.href);
+      setQuickSearch("");
+    }
+  }
+
+  const pageMeta = PAGE_TITLES[pathname] ?? {
     title: "FMP Timesheet",
     subtitle: "Workspace overview",
   };
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-slate-900 text-slate-100">
-      <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
+    <div className="flex h-full flex-col border-r border-[#E2E8F0] bg-white text-[#111827]">
+      <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
         <div>
-          <p className="text-base font-bold tracking-tight text-white">FMP Timesheet</p>
-          <p className="text-xs text-slate-400">
+          <p className="text-base font-bold tracking-tight text-[#10182C]">FMP Timesheet</p>
+          <p className="text-xs font-medium text-[#718096]">
             {user.isAdmin ? "Administrator Console" : "Employee Portal"}
           </p>
         </div>
         <button
           onClick={() => setDrawerOpen(false)}
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
+          className="rounded-lg p-1.5 text-[#718096] hover:bg-[#F1F4F9] hover:text-[#10182C] lg:hidden"
           aria-label="Close navigation"
         >
           <X className="h-5 w-5" />
@@ -174,7 +196,7 @@ export function DashboardShell({
       </div>
 
       {!user.isActive && (
-        <div className="mx-3 mt-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+        <div className="mx-3 mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
           Inactive account — read-only mode
         </div>
       )}
@@ -190,27 +212,27 @@ export function DashboardShell({
                 key={item.href}
                 href={item.href}
                 onClick={() => setDrawerOpen(false)}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
                   active
-                    ? "bg-blue-600 text-white shadow-sm"
-                    : "text-slate-300 hover:bg-slate-800 hover:text-white"
+                    ? "border border-[#94A3B8] bg-[#F1F4F9] font-semibold text-[#10182C]"
+                    : "border border-transparent font-medium text-[#4B5563] hover:bg-[#F8FAFC] hover:text-[#10182C]"
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#10182C]" : "text-[#718096]"}`} />
                 <span>{item.label}</span>
               </Link>
             );
           })}
       </nav>
 
-      <div className="border-t border-slate-800 p-4">
+      <div className="border-t border-[#E2E8F0] p-4">
         <div className="mb-3 flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-600 text-sm font-bold text-white">
-            {user.employeeName.charAt(0).toUpperCase()}
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F1F4F9] text-xs font-bold text-[#10182C]">
+            {initials}
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-white">{user.employeeName}</p>
-            <p className="truncate text-xs text-slate-400">
+            <p className="truncate text-sm font-semibold text-[#111827]">{user.employeeName}</p>
+            <p className="truncate text-xs text-[#718096]">
               {user.employeeId} · {user.role}
             </p>
           </div>
@@ -222,14 +244,14 @@ export function DashboardShell({
               setPwSuccess(null);
               setPwModalOpen(true);
             }}
-            className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            className="btn-secondary flex min-h-[36px] items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs"
           >
-            <KeyRound className="h-3.5 w-3.5" />
+            <KeyRound className="h-3.5 w-3.5 text-[#718096]" />
             <span>Password</span>
           </button>
           <button
             onClick={handleLogout}
-            className="flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border border-red-900/50 bg-red-950/40 px-2.5 py-1.5 text-xs font-medium text-red-200 hover:bg-red-900/60"
+            className="btn-danger flex min-h-[36px] items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs"
           >
             <LogOut className="h-3.5 w-3.5" />
             <span>Logout</span>
@@ -240,15 +262,15 @@ export function DashboardShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      {/* Desktop persistent sidebar */}
+    <div className="flex min-h-screen bg-[#F1F4F9]">
+      {/* Desktop persistent white sidebar */}
       <aside className="hidden w-64 shrink-0 lg:block">{sidebarContent}</aside>
 
       {/* Mobile off-canvas drawer */}
       {drawerOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-[#10182C]/40 backdrop-blur-xs"
             onClick={() => setDrawerOpen(false)}
           />
           <aside className="relative z-10 w-64 max-w-[82vw]">{sidebarContent}</aside>
@@ -257,43 +279,51 @@ export function DashboardShell({
 
       {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Sticky Mobile App Bar */}
-        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white px-4 py-3 lg:hidden">
-          <button
-            onClick={() => setDrawerOpen(true)}
-            className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100"
-            aria-label="Open menu"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
-          <span className="text-sm font-bold text-slate-900">FMP Timesheet</span>
-          <Link
-            href="/help"
-            className="inline-flex items-center gap-1 rounded-full bg-amber-300 px-3 py-1.5 text-xs font-semibold text-slate-900"
-          >
-            <HelpCircle className="h-3.5 w-3.5" />
-            Help
-          </Link>
-        </header>
+        {/* Top White Header */}
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[#E2E8F0] bg-white px-4 sm:px-6">
+          <div className="flex flex-1 items-center gap-3">
+            <button
+              onClick={() => setDrawerOpen(true)}
+              className="btn-secondary flex h-9 w-9 items-center justify-center lg:hidden"
+              aria-label="Open menu"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
 
-        {/* Contextual Help Banner */}
-        <div className="border-b border-blue-100 bg-gradient-to-r from-blue-50 via-indigo-50 to-sky-50 px-4 py-3 sm:px-6">
-          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="truncate text-base font-bold text-slate-900 sm:text-lg">
-                {banner.title}
-              </h1>
-              <p className="hidden truncate text-xs text-slate-600 sm:block sm:text-sm">
-                {banner.subtitle}
-              </p>
-            </div>
+            <form onSubmit={handleQuickSearchSubmit} className="relative w-full max-w-xs">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#718096]" />
+              <input
+                type="text"
+                value={quickSearch}
+                onChange={(e) => setQuickSearch(e.target.value)}
+                placeholder="Jump to page..."
+                className="input-field w-full py-1.5 pl-9 pr-3 text-sm"
+              />
+            </form>
+          </div>
+
+          <div className="flex items-center gap-3">
             <Link
               href={`/help?topic=${encodeURIComponent(pathname.replace("/", "") || "timesheets")}`}
-              className="hidden shrink-0 items-center gap-1.5 rounded-full bg-amber-300 px-3.5 py-1.5 text-xs font-semibold text-slate-900 shadow-xs transition hover:bg-amber-400 sm:inline-flex"
+              className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#10182C]"
             >
-              <HelpCircle className="h-3.5 w-3.5" />
-              <span>Help</span>
+              <HelpCircle className="h-3.5 w-3.5 text-[#718096]" />
+              <span className="hidden sm:inline">Help</span>
             </Link>
+            <div
+              title={`${user.employeeName} (${user.role})`}
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F1F4F9] text-xs font-bold text-[#10182C]"
+            >
+              {initials}
+            </div>
+          </div>
+        </header>
+
+        {/* Clean Page Header */}
+        <div className="mx-auto w-full max-w-7xl px-4 pt-6 sm:px-6">
+          <div className="border-b border-[#E2E8F0] pb-4">
+            <h1 className="text-2xl font-bold tracking-tight text-[#10182C]">{pageMeta.title}</h1>
+            <p className="mt-1 text-sm text-[#718096]">{pageMeta.subtitle}</p>
           </div>
         </div>
 
@@ -302,23 +332,23 @@ export function DashboardShell({
 
       {/* Password Rotation Modal */}
       {pwModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
-          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10182C]/50 p-4">
+          <div className="card-surface w-full max-w-md p-6 shadow-xl">
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">Change Password</h2>
+              <h2 className="text-lg font-bold text-[#10182C]">Change Password</h2>
               <button
                 onClick={() => setPwModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                className="rounded-lg p-1 text-[#718096] hover:bg-[#F1F4F9] hover:text-[#10182C]"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <p className="mb-4 text-xs text-slate-500">
+            <p className="mb-4 text-xs text-[#718096]">
               Must be at least 12 characters with uppercase, lowercase, digit, and special character.
             </p>
             <form onSubmit={handleChangePassword} className="space-y-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
+                <label className="mb-1 block text-xs font-medium text-[#111827]">
                   Current Password
                 </label>
                 <input
@@ -326,11 +356,11 @@ export function DashboardShell({
                   required
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                  className="input-field w-full px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
+                <label className="mb-1 block text-xs font-medium text-[#111827]">
                   New Password
                 </label>
                 <input
@@ -338,11 +368,11 @@ export function DashboardShell({
                   required
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                  className="input-field w-full px-3 py-2 text-sm"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-700">
+                <label className="mb-1 block text-xs font-medium text-[#111827]">
                   Confirm New Password
                 </label>
                 <input
@@ -350,14 +380,16 @@ export function DashboardShell({
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+                  className="input-field w-full px-3 py-2 text-sm"
                 />
               </div>
               {pwError && (
-                <div className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{pwError}</div>
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {pwError}
+                </div>
               )}
               {pwSuccess && (
-                <div className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
                   {pwSuccess}
                 </div>
               )}
@@ -365,15 +397,11 @@ export function DashboardShell({
                 <button
                   type="button"
                   onClick={() => setPwModalOpen(false)}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  className="btn-secondary px-4 py-2 text-sm"
                 >
                   Close
                 </button>
-                <button
-                  type="submit"
-                  disabled={pwSaving}
-                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-                >
+                <button type="submit" disabled={pwSaving} className="btn-primary px-4 py-2 text-sm">
                   {pwSaving ? "Updating..." : "Update Password"}
                 </button>
               </div>

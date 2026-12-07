@@ -214,7 +214,7 @@ export default function ProjectUpdatesV2Page() {
               <button
                 onClick={handleSendReminders}
                 disabled={sendingReminders}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                className="btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
               >
                 <Mail className="h-3.5 w-3.5" />
                 {sendingReminders ? "Sending..." : "Send Reminders"}
@@ -431,7 +431,7 @@ export default function ProjectUpdatesV2Page() {
           <button
             onClick={handleSaveChanges}
             disabled={saving}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            className="btn-primary inline-flex items-center gap-1.5 px-4 py-1.5 text-sm"
           >
             <Save className="h-4 w-4" />
             {saving ? "Saving..." : `Save Changes (${dirtyMap.size})`}

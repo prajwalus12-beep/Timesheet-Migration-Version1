@@ -7,7 +7,7 @@ interface ValidationResult {
   totalRows: number;
   uniqueProjects: number;
   duplicateInFileCount: number;
-  unrecognizedColumns: string[];
+  missingRequiredColumns: string[];
   conflicts: Array<{
     projectCode: string;
     field: string;
@@ -132,16 +132,16 @@ export default function ImportDataPage() {
           <button
             onClick={handleValidateProjects}
             disabled={!projFile || busy === "validate"}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-900 disabled:opacity-50"
+            className="btn-secondary inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold"
           >
             <Upload className="h-3.5 w-3.5" />
             {busy === "validate" ? "Validating..." : "1. Validate & Check Conflicts"}
           </button>
-          {projValidation && (
+          {projValidation && projValidation.missingRequiredColumns.length === 0 && (
             <button
               onClick={handleCommitProjects}
               disabled={busy === "commit"}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               {busy === "commit" ? "Syncing..." : "2. Confirm & Sync Projects"}
@@ -158,10 +158,14 @@ export default function ImportDataPage() {
               <span>Conflicts Found: {projValidation.conflicts.length}</span>
             </div>
 
-            {projValidation.unrecognizedColumns.length > 0 && (
-              <p className="text-amber-700">
-                Unrecognized columns ignored: {projValidation.unrecognizedColumns.join(", ")}
-              </p>
+            {projValidation.missingRequiredColumns.length > 0 && (
+              <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-amber-900">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                <span>
+                  Missing required column(s):{" "}
+                  <strong>{projValidation.missingRequiredColumns.join(", ")}</strong>
+                </span>
+              </div>
             )}
 
             {projValidation.conflicts.length > 0 && (
@@ -257,7 +261,7 @@ export default function ImportDataPage() {
             <button
               onClick={() => uploadSimple(card.endpoint, card.file, card.key)}
               disabled={!card.file || busy === card.key}
-              className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className="btn-primary mt-4 inline-flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs"
             >
               <Upload className="h-3.5 w-3.5" />
               {busy === card.key ? "Importing..." : `Import ${card.key}`}

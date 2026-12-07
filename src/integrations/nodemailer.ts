@@ -34,6 +34,7 @@ export async function sendMail(input: SendMailInput): Promise<{ success: boolean
   const pass = process.env.SMTP_PASS;
   const from = process.env.SMTP_FROM || user || "Timesheet Admin <no-reply@example.com>";
   const encryption = (process.env.SMTP_ENCRYPTION || "starttls").toLowerCase();
+  const allowSelfSigned = process.env.SMTP_ALLOW_SELF_SIGNED === "true";
 
   if (!host || !user || !pass) {
     return {
@@ -49,6 +50,7 @@ export async function sendMail(input: SendMailInput): Promise<{ success: boolean
       secure: encryption === "ssl" || port === 465,
       requireTLS: encryption === "starttls",
       auth: { user, pass },
+      ...(allowSelfSigned ? { tls: { rejectUnauthorized: false } } : {}),
     });
 
     const recipients = Array.isArray(input.to) ? input.to.join(", ") : input.to;

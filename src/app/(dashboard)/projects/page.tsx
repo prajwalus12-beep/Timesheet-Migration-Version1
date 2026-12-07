@@ -34,7 +34,7 @@ export default function ProjectsV1Page() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <div className="card-surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <input
@@ -42,7 +42,7 @@ export default function ProjectsV1Page() {
             placeholder="Search by project code, name, or lead engineer..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm focus:border-blue-500 focus:outline-none"
+            className="input-field w-full py-2 pl-9 pr-3 text-sm"
           />
         </div>
         <select
@@ -63,7 +63,7 @@ export default function ProjectsV1Page() {
           No projects match your filter.
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
+        <div className="card-surface overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase text-slate-600">
               <tr>
@@ -78,7 +78,7 @@ export default function ProjectsV1Page() {
             <tbody className="divide-y divide-slate-100">
               {projects.map((p) => (
                 <tr key={p.projectCode} className="hover:bg-slate-50/70">
-                  <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-blue-700">
+                  <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-[#10182C]">
                     {p.projectCode}
                   </td>
                   <td className="px-4 py-3 font-medium text-slate-900">{p.projectName}</td>

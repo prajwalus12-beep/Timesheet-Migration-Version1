@@ -36,14 +36,14 @@ export default function TwoFaVerifyPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-900 p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
+    <div className="flex min-h-screen items-center justify-center bg-[#F1F4F9] p-4">
+      <div className="card-surface w-full max-w-[400px] p-7 sm:p-8">
         <div className="mb-5 text-center">
-          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[#10182C] text-white">
             <ShieldCheck className="h-6 w-6" />
           </div>
-          <h1 className="text-xl font-bold text-slate-900">Two-Factor Verification</h1>
-          <p className="mt-1 text-xs text-slate-500">
+          <h1 className="text-xl font-bold text-[#10182C]">Two-Factor Verification</h1>
+          <p className="mt-1 text-xs text-[#718096]">
             {useRecovery
               ? "Enter one of your single-use XXXX-XXXX recovery codes."
               : "Enter the 6-digit code from your authenticator app."}
@@ -58,19 +58,17 @@ export default function TwoFaVerifyPage() {
             value={code}
             onChange={(e) => setCode(e.target.value)}
             placeholder={useRecovery ? "XXXX-XXXX" : "000000"}
-            className="w-full rounded-lg border border-slate-300 px-3 py-3 text-center font-mono text-xl tracking-widest focus:border-blue-500 focus:outline-none"
+            className="input-field w-full px-3 py-3 text-center font-mono text-xl tracking-widest"
             required
           />
 
           {error && (
-            <div className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div>
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {error}
+            </div>
           )}
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-          >
+          <button type="submit" disabled={submitting} className="btn-primary w-full px-4 py-2.5 text-sm">
             {submitting ? "Verifying..." : "Verify & Sign In"}
           </button>
 
@@ -81,7 +79,7 @@ export default function TwoFaVerifyPage() {
               setCode("");
               setError(null);
             }}
-            className="w-full text-center text-xs font-medium text-blue-600 hover:underline"
+            className="w-full text-center text-xs font-medium text-[#10182C] hover:underline"
           >
             {useRecovery ? "Use 6-digit authenticator code instead" : "Lost device? Use a recovery code"}
           </button>

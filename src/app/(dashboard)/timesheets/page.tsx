@@ -338,7 +338,7 @@ export default function TimesheetsPage() {
       )}
 
       {/* Action Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
+      <div className="card-surface flex flex-wrap items-center justify-between gap-3 p-4">
         <div>
           <p className="text-sm font-semibold text-slate-900">
             Showing {entries.length} entry/entries · {totalHours.toFixed(1)} hrs total
@@ -355,14 +355,14 @@ export default function TimesheetsPage() {
             <>
               <button
                 onClick={openAddModal}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                className="btn-primary inline-flex min-h-[40px] items-center gap-1.5 px-3.5 py-2 text-sm"
               >
                 <Plus className="h-4 w-4" />
                 Add Entry
               </button>
               <button
                 onClick={() => setLeaveModalOpen(true)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+                className="btn-secondary inline-flex min-h-[40px] items-center gap-1.5 px-3.5 py-2 text-sm"
               >
                 <CalendarPlus className="h-4 w-4" />
                 Add Leave
@@ -383,7 +383,7 @@ export default function TimesheetsPage() {
               <button
                 onClick={handleSendReminders}
                 disabled={sendingReminders}
-                className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-amber-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-600 disabled:opacity-50"
+                className="btn-primary inline-flex min-h-[34px] items-center gap-1.5 px-3 py-1.5 text-xs"
               >
                 <Mail className="h-3.5 w-3.5" />
                 {sendingReminders ? "Sending..." : "Send Reminder"}
@@ -803,7 +803,7 @@ export default function TimesheetsPage() {
                 <button
                   type="submit"
                   disabled={savingEntry}
-                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="btn-primary px-4 py-2 text-sm"
                 >
                   {savingEntry ? "Saving..." : editingEntry ? "Save Changes" : "Add Entry"}
                 </button>
@@ -887,7 +887,7 @@ export default function TimesheetsPage() {
                 <button
                   type="submit"
                   disabled={savingLeave}
-                  className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="btn-primary px-4 py-2 text-sm"
                 >
                   {savingLeave ? "Saving..." : "Submit Leave"}
                 </button>

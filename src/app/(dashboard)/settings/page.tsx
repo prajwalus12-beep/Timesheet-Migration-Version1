@@ -221,8 +221,8 @@ export default function SettingsPage() {
             onClick={() => setTab(k as typeof tab)}
             className={`whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold ${
               tab === k
-                ? "bg-blue-600 text-white"
-                : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                ? "bg-[#10182C] text-white"
+                : "border border-[#E2E8F0] bg-white text-[#4B5563] hover:bg-[#F8FAFC]"
             }`}
           >
             {label}
@@ -256,7 +256,7 @@ export default function SettingsPage() {
           </div>
           <button
             onClick={saveLockout}
-            className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+            className="btn-primary mt-4 px-4 py-2 text-sm"
           >
             Save Lockout Schedule
           </button>
@@ -344,7 +344,7 @@ export default function SettingsPage() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="submit"
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
+                className="btn-primary px-4 py-2 text-sm"
               >
                 Save Settings
               </button>
@@ -449,7 +449,7 @@ export default function SettingsPage() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="submit"
-                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white"
+                className="btn-primary px-4 py-2 text-sm"
               >
                 Save Report Settings
               </button>
@@ -528,7 +528,7 @@ export default function SettingsPage() {
             </div>
             <button
               type="submit"
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              className="btn-primary px-4 py-2 text-sm"
             >
               Create Holiday
             </button>

@@ -117,7 +117,7 @@ export default function Security2faPage() {
           ) : (
             <button
               onClick={startSetup}
-              className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              className="btn-primary px-4 py-2 text-sm"
             >
               Enable 2FA
             </button>
@@ -164,7 +164,7 @@ export default function Security2faPage() {
               />
               <button
                 type="submit"
-                className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+                className="btn-primary w-full px-4 py-2 text-sm"
               >
                 Verify & Activate
               </button>

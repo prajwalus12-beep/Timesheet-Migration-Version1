@@ -195,7 +195,7 @@ export default function AddProjectPage() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={addBlankRow}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+            className="btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs"
           >
             <Plus className="h-4 w-4" />
             Add Row
@@ -203,7 +203,7 @@ export default function AddProjectPage() {
           <button
             onClick={handleSaveBatch}
             disabled={saving || rows.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+            className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs"
           >
             <Save className="h-4 w-4" />
             {saving ? "Saving..." : "Save All"}
