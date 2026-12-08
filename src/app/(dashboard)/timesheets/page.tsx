@@ -78,7 +78,10 @@ export default function TimesheetsPage() {
   const [projectSearch, setProjectSearch] = useState("");
   const [formProjectCode, setFormProjectCode] = useState("");
   const [formDates, setFormDates] = useState<string[]>(() => [new Date().toISOString().slice(0, 10)]);
-  const [pendingDate, setPendingDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [calMonth, setCalMonth] = useState(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() };
+  });
   const [formHours, setFormHours] = useState("8");
   const [formPhase, setFormPhase] = useState("3");
   const [formComment, setFormComment] = useState("");
@@ -180,13 +183,14 @@ export default function TimesheetsPage() {
 
   function openAddModal() {
     const todayStr = new Date().toISOString().slice(0, 10);
+    const now = new Date();
     setEditingEntry(null);
     setStatusGroup("IN_PROGRESS");
     setProjectSearch("");
     const firstActive = projects.find((p) => p.status.toLowerCase() !== "complete");
     setFormProjectCode(firstActive?.projectCode || "");
     setFormDates([todayStr]);
-    setPendingDate(todayStr);
+    setCalMonth({ year: now.getFullYear(), month: now.getMonth() });
     setFormHours("8");
     setFormPhase("3");
     setFormComment("");
@@ -194,19 +198,25 @@ export default function TimesheetsPage() {
   }
 
   function openEditModal(entry: TimesheetEntry) {
+    const [y, m] = entry.date.split("-").map(Number);
     setEditingEntry(entry);
     setFormProjectCode(entry.projectCode);
     setFormDates([entry.date]);
-    setPendingDate(entry.date);
+    if (y && m) setCalMonth({ year: y, month: m - 1 });
     setFormHours(String(entry.hours));
     setFormPhase(entry.phase || "3");
     setFormComment(entry.comment);
     setEntryModalOpen(true);
   }
 
-  function addDateToSelection(dateStr: string) {
+  function toggleDateSelection(dateStr: string) {
     if (!dateStr) return;
-    setFormDates((prev) => (prev.includes(dateStr) ? prev : [...prev, dateStr].sort()));
+    setFormDates((prev) => {
+      if (prev.includes(dateStr)) {
+        return prev.length > 1 ? prev.filter((d) => d !== dateStr) : prev;
+      }
+      return [...prev, dateStr].sort();
+    });
   }
 
   function removeDateFromSelection(dateStr: string) {
@@ -215,6 +225,18 @@ export default function TimesheetsPage() {
 
   async function handleSaveEntry(e: React.FormEvent) {
     e.preventDefault();
+    // Frontend leave conflict check
+    const hasLeaveConflict = entries.some(
+      (en) =>
+        (!user || en.empId === user.employeeId) &&
+        en.projectCode.startsWith("LEAVE-") &&
+        formDates.includes(en.date)
+    );
+    if (hasLeaveConflict) {
+      showToast("err", "A leave entry already exists for this date. You cannot add a timesheet entry.");
+      return;
+    }
+
     setSavingEntry(true);
     try {
       const payload = {
@@ -251,6 +273,21 @@ export default function TimesheetsPage() {
 
   async function handleSaveLeave(e: React.FormEvent) {
     e.preventDefault();
+    // Frontend timesheet conflict check
+    const hasWorkConflict = entries.some(
+      (en) =>
+        (!user || en.empId === user.employeeId) &&
+        !en.projectCode.startsWith("LEAVE-") &&
+        en.projectCode !== "HOLIDAY" &&
+        !en.projectCode.startsWith("HOLIDAY-") &&
+        en.date >= leaveStart &&
+        en.date <= leaveEnd
+    );
+    if (hasWorkConflict) {
+      showToast("err", "A timesheet entry already exists for this date. You cannot add a leave entry.");
+      return;
+    }
+
     setSavingLeave(true);
     try {
       const res = await fetch("/api/timesheets/leave", {
@@ -292,11 +329,6 @@ export default function TimesheetsPage() {
   }
 
   async function handleDelete(entry: TimesheetEntry) {
-    const label = entry.projectCode.startsWith("HOLIDAY")
-      ? `Remove holiday '${entry.projectName}' on ${entry.date} so you can log work?`
-      : `Delete entry for ${entry.projectCode} on ${entry.date}?`;
-    if (!confirm(label)) return;
-
     const res = await fetch(`/api/timesheets/${encodeURIComponent(entry.id)}`, {
       method: "DELETE",
     });
@@ -346,7 +378,7 @@ export default function TimesheetsPage() {
     <div className="space-y-5">
       {toast && (
         <div
-          className={`rounded-xl border px-4 py-3 text-sm font-medium ${
+          className={`fixed right-4 top-4 z-[100] max-w-md rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ${
             toast.type === "ok"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
               : "border-red-200 bg-red-50 text-red-800"
@@ -412,6 +444,9 @@ export default function TimesheetsPage() {
 
           <a
             href={exportUrl}
+            onClick={() =>
+              showToast("ok", "Note: Leave entries are not included in the exported timesheet.")
+            }
             className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
           >
             <Download className="h-4 w-4" />
@@ -701,26 +736,93 @@ export default function TimesheetsPage() {
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Dates ({formDates.length} selected)
+                  Select one or more dates from the calendar below (click dates to toggle) —{" "}
+                  <span className="font-semibold text-[#10182C]">{formDates.length} selected</span>
                 </label>
-                <div className="flex gap-2">
-                  <input
-                    type="date"
-                    value={pendingDate}
-                    onChange={(e) => {
-                      setPendingDate(e.target.value);
-                      addDateToSelection(e.target.value);
-                    }}
-                    className="input-field flex-1 px-3 py-2 text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => addDateToSelection(pendingDate)}
-                    className="btn-secondary px-3 py-2 text-xs font-semibold"
-                  >
-                    + Add Date
-                  </button>
+
+                {/* Inline Persistent Multi-Date Calendar Picker */}
+                <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCalMonth((prev) =>
+                          prev.month === 0
+                            ? { year: prev.year - 1, month: 11 }
+                            : { year: prev.year, month: prev.month - 1 }
+                        )
+                      }
+                      className="btn-secondary px-2 py-1 text-xs"
+                    >
+                      Prev
+                    </button>
+                    <span className="text-xs font-bold text-[#10182C]">
+                      {new Date(calMonth.year, calMonth.month, 1).toLocaleString("en-US", {
+                        month: "long",
+                        year: "numeric",
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCalMonth((prev) =>
+                          prev.month === 11
+                            ? { year: prev.year + 1, month: 0 }
+                            : { year: prev.year, month: prev.month + 1 }
+                        )
+                      }
+                      className="btn-secondary px-2 py-1 text-xs"
+                    >
+                      Next
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-[#718096]">
+                    {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
+                      <div key={d} className="py-1">
+                        {d}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-7 gap-1">
+                    {(() => {
+                      const firstDay = new Date(calMonth.year, calMonth.month, 1).getDay();
+                      const daysInMonth = new Date(
+                        calMonth.year,
+                        calMonth.month + 1,
+                        0
+                      ).getDate();
+                      const cells: React.ReactNode[] = [];
+                      for (let i = 0; i < firstDay; i++) {
+                        cells.push(<div key={`empty-${i}`} />);
+                      }
+                      for (let day = 1; day <= daysInMonth; day++) {
+                        const dateStr = `${calMonth.year}-${String(calMonth.month + 1).padStart(
+                          2,
+                          "0"
+                        )}-${String(day).padStart(2, "0")}`;
+                        const selected = formDates.includes(dateStr);
+                        cells.push(
+                          <button
+                            key={dateStr}
+                            type="button"
+                            onClick={() => toggleDateSelection(dateStr)}
+                            className={`rounded-lg py-1.5 text-xs font-medium transition-colors ${
+                              selected
+                                ? "bg-[#10182C] font-bold text-white"
+                                : "bg-white text-[#111827] hover:bg-[#E2E8F0]"
+                            }`}
+                          >
+                            {day}
+                          </button>
+                        );
+                      }
+                      return cells;
+                    })()}
+                  </div>
                 </div>
+
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {formDates.map((d) => (
                     <span

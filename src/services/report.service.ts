@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { decryptFernet } from "@/lib/crypto";
 import { APP_SETTING_KEYS, formatPhaseLabel } from "@/config/constants";
-import { enumerateWeekdays, formatUtcDate, parseUtcDate } from "@/lib/dates";
+import { enumerateDates, formatUtcDate, parseUtcDate } from "@/lib/dates";
 import {
   buildPieDistribution,
   convertHoursToDays,
@@ -14,7 +14,7 @@ import { AppError } from "@/lib/apiResponse";
 export async function generateReportSummary(startDate: string, endDate: string) {
   const startDt = parseUtcDate(startDate);
   const endDt = parseUtcDate(endDate);
-  const weekdays = enumerateWeekdays(startDate, endDate);
+  const weekdays = enumerateDates(startDate, endDate);
   const weekdaySet = new Set(weekdays);
 
   const [employees, timesheets, projects, activeHolidays, exclusions] = await Promise.all([

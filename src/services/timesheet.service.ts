@@ -65,13 +65,10 @@ async function checkDatesConflictsForWorkLog(
   ]);
 
   if (leaveRows.length > 0) {
-    const first = leaveRows[0];
     throw new AppError(
       409,
       "LEAVE_CONFLICT",
-      `You already have approved leave (${first.projectCode}) logged on ${formatUtcDate(
-        first.date
-      )}. Remove the leave entry before logging work hours.`
+      "A leave entry already exists for this date. You cannot add a timesheet entry."
     );
   }
 
@@ -558,6 +555,27 @@ export async function createLeaveRange(
   const dates = enumerateDates(input.startDate, input.endDate);
   if (dates.length === 0 || dates.length > 60) {
     throw new AppError(400, "INVALID_DATE_RANGE", "Leave range must be between 1 and 60 days.");
+  }
+
+  const dateObjs = dates.map((d) => parseUtcDate(d));
+  const existingWorkLogs = await prisma.timesheet.findMany({
+    where: {
+      empId: actor.employeeId,
+      date: { in: dateObjs },
+      NOT: [
+        { projectCode: { startsWith: "LEAVE-" } },
+        { projectCode: "HOLIDAY" },
+        { projectCode: { startsWith: "HOLIDAY-" } },
+      ],
+    },
+    select: { date: true },
+  });
+  if (existingWorkLogs.length > 0) {
+    throw new AppError(
+      409,
+      "TIMESHEET_CONFLICT",
+      "A timesheet entry already exists for this date. You cannot add a leave entry."
+    );
   }
 
   const isHoliday = input.leaveTypeCode === "HOLIDAY";
