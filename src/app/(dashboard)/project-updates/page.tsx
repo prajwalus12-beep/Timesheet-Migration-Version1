@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Download, Mail, Save, Search } from "lucide-react";
+import { AlertTriangle, Download, ExternalLink, Mail, Save, Search } from "lucide-react";
 import { PROJECT_PHASES, PROJECT_STATUSES } from "@/config/constants";
 import { calculateEstimatedDays, roundActualDaysHalfUp } from "@/lib/projectValidation";
 
@@ -403,33 +403,40 @@ export default function ProjectUpdatesV2Page() {
                         />
                       </td>
                     ))}
-                    <td className={`px-2 py-1.5 ${cellBg(orig, "trelloLink")}`}>
-                      <input
-                        disabled={readOnly}
-                        value={r.trelloLink}
-                        onChange={(e) => updateField(r.id, "trelloLink", e.target.value)}
-                        placeholder="https://..."
-                        className="w-40 rounded border border-slate-200 px-2 py-1 disabled:bg-transparent"
-                      />
-                    </td>
-                    <td className={`px-2 py-1.5 ${cellBg(orig, "prototypeLink")}`}>
-                      <input
-                        disabled={readOnly}
-                        value={r.prototypeLink}
-                        onChange={(e) => updateField(r.id, "prototypeLink", e.target.value)}
-                        placeholder="https://..."
-                        className="w-40 rounded border border-slate-200 px-2 py-1 disabled:bg-transparent"
-                      />
-                    </td>
-                    <td className={`px-2 py-1.5 ${cellBg(orig, "slackLink")}`}>
-                      <input
-                        disabled={readOnly}
-                        value={r.slackLink}
-                        onChange={(e) => updateField(r.id, "slackLink", e.target.value)}
-                        placeholder="https://..."
-                        className="w-40 rounded border border-slate-200 px-2 py-1 disabled:bg-transparent"
-                      />
-                    </td>
+                    {(
+                      [
+                        ["trelloLink", "Trello Link"],
+                        ["prototypeLink", "Prototype Link"],
+                        ["slackLink", "Slack Link"],
+                      ] as const
+                    ).map(([field, label]) => {
+                      const val = r[field];
+                      const isHttp = /^https?:\/\//i.test(val.trim());
+                      return (
+                        <td key={field} className={`px-2 py-1.5 ${cellBg(orig, field)}`}>
+                          <div className="flex items-center gap-1">
+                            <input
+                              disabled={readOnly}
+                              value={val}
+                              onChange={(e) => updateField(r.id, field, e.target.value)}
+                              placeholder="https://..."
+                              className="w-36 rounded border border-slate-200 px-2 py-1 disabled:bg-transparent"
+                            />
+                            {isHttp && (
+                              <a
+                                href={val.trim()}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title={`Open ${label}`}
+                                className="shrink-0 rounded p-1 text-[#10182C] hover:bg-[#F1F4F9]"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5" />
+                              </a>
+                            )}
+                          </div>
+                        </td>
+                      );
+                    })}
                     <td className={`px-2 py-1.5 ${cellBg(orig, "notes")}`}>
                       <input
                         disabled={readOnly}
