@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Loader2, Lock, Mail, User, X } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, Loader2, Lock, Mail, User, X } from "lucide-react";
 import { isWeakPassword, WEAK_PASSWORD_WARNING } from "@/lib/passwordWarning";
 
 interface LoginUserOption {
@@ -107,19 +107,22 @@ export default function LoginPage() {
               {loadingUsers ? (
                 <div className="h-10 animate-pulse rounded-lg bg-[#F8FAFC]" />
               ) : users.length > 0 ? (
-                <select
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="input-field w-full py-2.5 pl-9 pr-3 text-sm"
-                  required
-                >
-                  {users.map((u) => (
-                    <option key={u.username} value={u.username}>
-                      {formatProperName(u.employeeName)}
-                      {u.isActive ? "" : " [Inactive]"}
-                    </option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <select
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    className="input-field w-full appearance-none py-2.5 pl-9 pr-9 text-sm"
+                    required
+                  >
+                    {users.map((u) => (
+                      <option key={u.username} value={u.username}>
+                        {formatProperName(u.employeeName)}
+                        {u.isActive ? "" : " [Inactive]"}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-3 top-3 h-4 w-4 text-[#718096]" />
+                </div>
               ) : (
                 <input
                   type="text"

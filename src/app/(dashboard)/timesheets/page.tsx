@@ -51,6 +51,11 @@ interface EmployeeOption {
 
 const PAGE_SIZE = 10;
 
+function formatProjectOption(code: string, name: string, maxLen = 38): string {
+  const truncated = name.length > maxLen ? `${name.slice(0, maxLen).trimEnd()}...` : name;
+  return `${code} — ${truncated}`;
+}
+
 export default function TimesheetsPage() {
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [entries, setEntries] = useState<TimesheetEntry[]>([]);
@@ -72,6 +77,9 @@ export default function TimesheetsPage() {
 
   const [loading, setLoading] = useState(true);
   const [busyRowId, setBusyRowId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[] | null>(null);
+  const [deletingConfirm, setDeletingConfirm] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Add / Edit Entry Modal state
@@ -361,21 +369,40 @@ export default function TimesheetsPage() {
     }
   }
 
-  async function handleDelete(entry: TimesheetEntry) {
-    setBusyRowId(`del:${entry.id}`);
+  function requestDelete(ids: string[]) {
+    if (ids.length === 0) return;
+    setConfirmDeleteIds(ids);
+  }
+
+  async function executeConfirmedDelete() {
+    if (!confirmDeleteIds || confirmDeleteIds.length === 0) return;
+    setDeletingConfirm(true);
     try {
-      const res = await fetch(`/api/timesheets/${encodeURIComponent(entry.id)}`, {
-        method: "DELETE",
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showToast("err", data?.error?.message || "Unable to delete entry.");
+      const results = await Promise.all(
+        confirmDeleteIds.map(async (id) => {
+          const res = await fetch(`/api/timesheets/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+          });
+          const data = await res.json().catch(() => ({}));
+          return { ok: res.ok, message: data?.error?.message || data?.message };
+        })
+      );
+      const failed = results.filter((r) => !r.ok);
+      if (failed.length > 0) {
+        showToast("err", failed[0].message || `Failed to delete ${failed.length} record(s).`);
       } else {
-        showToast("ok", data.message || "Removed.");
-        loadTimesheets();
+        showToast(
+          "ok",
+          confirmDeleteIds.length === 1
+            ? "Timesheet entry deleted."
+            : `Deleted ${confirmDeleteIds.length} timesheet entries.`
+        );
       }
+      setSelectedIds(new Set());
+      setConfirmDeleteIds(null);
+      loadTimesheets();
     } finally {
-      setBusyRowId(null);
+      setDeletingConfirm(false);
     }
   }
 
@@ -424,7 +451,7 @@ export default function TimesheetsPage() {
           }`}
         >
           {toast.text}
-        </div>
+              </div>
       )}
 
       {/* Clickable Summary Count Tiles */}
@@ -458,7 +485,7 @@ export default function TimesheetsPage() {
             </button>
           );
         })}
-      </div>
+            </div>
 
       {/* Action Bar */}
       <div className="card-surface flex flex-wrap items-center justify-between gap-3 p-4">
@@ -471,7 +498,7 @@ export default function TimesheetsPage() {
               Period: {range.startDate} to {range.endDate}
             </p>
           )}
-        </div>
+              </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {user && !user.isAdmin && user.isActive && (
@@ -511,7 +538,18 @@ export default function TimesheetsPage() {
                 <Mail className="h-3.5 w-3.5" />
                 {sendingReminders ? "Sending..." : "Send Reminder"}
               </button>
-            </div>
+                  </div>
+          )}
+
+          {selectedIds.size > 0 && (
+            <button
+              type="button"
+              onClick={() => requestDelete(Array.from(selectedIds))}
+              className="btn-danger inline-flex min-h-[40px] items-center gap-1.5 px-3.5 py-2 text-sm"
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete Selected ({selectedIds.size})
+            </button>
           )}
 
           <a
@@ -534,8 +572,8 @@ export default function TimesheetsPage() {
               Export {activeTileFilter.replace("LEAVE-", "")} .xlsx
             </a>
           )}
-        </div>
-      </div>
+              </div>
+            </div>
 
       {/* Filters */}
       <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-5">
@@ -553,7 +591,7 @@ export default function TimesheetsPage() {
             <option value="previous_cycle">Previous 4-Week Cycle</option>
             <option value="custom">Custom Range</option>
           </select>
-        </div>
+              </div>
 
         {preset === "custom" && (
           <>
@@ -565,7 +603,7 @@ export default function TimesheetsPage() {
                 onChange={(e) => setCustomStart(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
-            </div>
+                  </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-slate-600">End Date</label>
               <input
@@ -574,7 +612,7 @@ export default function TimesheetsPage() {
                 onChange={(e) => setCustomEnd(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
               />
-            </div>
+                  </div>
           </>
         )}
 
@@ -593,7 +631,7 @@ export default function TimesheetsPage() {
                 </option>
               ))}
             </select>
-          </div>
+                </div>
         )}
 
         <div>
@@ -605,12 +643,12 @@ export default function TimesheetsPage() {
           >
             <option value="">All Projects</option>
             {projects.map((p) => (
-              <option key={p.projectCode} value={p.projectCode}>
-                {p.projectCode} — {p.projectName}
+              <option key={p.projectCode} value={p.projectCode} title={`${p.projectCode} — ${p.projectName}`}>
+                {formatProjectOption(p.projectCode, p.projectName)}
               </option>
             ))}
           </select>
-        </div>
+              </div>
 
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-600">Sort By</label>
@@ -623,8 +661,8 @@ export default function TimesheetsPage() {
             <option value="projectCode">Project Code</option>
             <option value="projectName">Project Name</option>
           </select>
-        </div>
-      </div>
+              </div>
+            </div>
 
       {/* Entries Table (Responsive across Mobile, Tablet, Desktop) */}
       {loading ? (
@@ -632,13 +670,34 @@ export default function TimesheetsPage() {
       ) : pagedEntries.length === 0 ? (
         <div className="card-surface p-8 text-center text-sm text-[#718096]">
           No timesheet entries found for the selected filters.
-        </div>
+              </div>
       ) : (
         <div className="card-surface overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-max min-w-full text-left text-sm">
               <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#718096]">
                 <tr>
+                  <th className="w-10 px-3 py-3 text-center">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all on page"
+                      checked={
+                        pagedEntries.some((e) => !e.isLocked) &&
+                        pagedEntries
+                          .filter((e) => !e.isLocked)
+                          .every((e) => selectedIds.has(e.id))
+                      }
+                      onChange={(ev) => {
+                        const selectable = pagedEntries.filter((e) => !e.isLocked).map((e) => e.id);
+                        setSelectedIds((prev) => {
+                          const next = new Set(prev);
+                          if (ev.target.checked) selectable.forEach((id) => next.add(id));
+                          else selectable.forEach((id) => next.delete(id));
+                          return next;
+                        });
+                      }}
+                    />
+                  </th>
                   <th className="px-4 py-3">Date</th>
                   {user?.isAdmin && <th className="px-4 py-3">Employee</th>}
                   <th className="px-4 py-3">Project</th>
@@ -650,6 +709,23 @@ export default function TimesheetsPage() {
               <tbody className="divide-y divide-[#E2E8F0]">
                 {pagedEntries.map((entry) => (
                   <tr key={entry.id} className="hover:bg-[#F8FAFC]">
+                    <td className="w-10 px-3 py-3 text-center">
+                      {!entry.isLocked && user?.isActive && (
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.has(entry.id)}
+                          onChange={(ev) => {
+                            setSelectedIds((prev) => {
+                              const next = new Set(prev);
+                              if (ev.target.checked) next.add(entry.id);
+                              else next.delete(entry.id);
+                              return next;
+                            });
+                          }}
+                          aria-label={`Select ${entry.id}`}
+                        />
+                      )}
+                    </td>
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-[#111827]">
                       {entry.date}
                     </td>
@@ -700,7 +776,7 @@ export default function TimesheetsPage() {
                             </>
                           )}
                           <button
-                            onClick={() => handleDelete(entry)}
+                            onClick={() => requestDelete([entry.id])}
                             disabled={busyRowId !== null}
                             title={
                               entry.projectCode.startsWith("HOLIDAY")
@@ -709,13 +785,9 @@ export default function TimesheetsPage() {
                             }
                             className="rounded-lg p-1.5 text-[#718096] hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
                           >
-                            {busyRowId === `del:${entry.id}` ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Trash2 className="h-4 w-4" />
-                            )}
+                            <Trash2 className="h-4 w-4" />
                           </button>
-                        </div>
+                              </div>
                       ) : entry.isLocked ? (
                         <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500">
                           Locked
@@ -726,7 +798,7 @@ export default function TimesheetsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+                </div>
 
           {/* Pagination */}
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] bg-white px-4 py-3 text-xs text-[#718096]">
@@ -750,9 +822,9 @@ export default function TimesheetsPage() {
               >
                 Next
               </button>
-            </div>
-          </div>
-        </div>
+                  </div>
+                </div>
+              </div>
       )}
 
       {/* Add / Edit Entry Modal */}
@@ -769,7 +841,7 @@ export default function TimesheetsPage() {
               >
                 <X className="h-5 w-5" />
               </button>
-            </div>
+                  </div>
 
             <form onSubmit={handleSaveEntry} className="space-y-4">
               {!editingEntry && (
@@ -796,7 +868,7 @@ export default function TimesheetsPage() {
                   >
                     Complete Projects
                   </button>
-                </div>
+                      </div>
               )}
 
               <div>
@@ -820,12 +892,12 @@ export default function TimesheetsPage() {
                 >
                   <option value="">Select project...</option>
                   {(editingEntry ? projects : pickerProjects).map((p) => (
-                    <option key={p.projectCode} value={p.projectCode}>
-                      {p.projectCode} — {p.projectName}
+                    <option key={p.projectCode} value={p.projectCode} title={`${p.projectCode} — ${p.projectName}`}>
+                      {formatProjectOption(p.projectCode, p.projectName)}
                     </option>
                   ))}
                 </select>
-              </div>
+                    </div>
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
@@ -868,15 +940,15 @@ export default function TimesheetsPage() {
                     >
                       Next
                     </button>
-                  </div>
+                        </div>
 
                   <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-[#718096]">
                     {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
                       <div key={d} className="py-1">
                         {d}
-                      </div>
+                            </div>
                     ))}
-                  </div>
+                        </div>
 
                   <div className="grid grid-cols-7 gap-1">
                     {(() => {
@@ -913,8 +985,8 @@ export default function TimesheetsPage() {
                       }
                       return cells;
                     })()}
-                  </div>
-                </div>
+                        </div>
+                      </div>
 
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {formDates.map((d) => (
@@ -935,8 +1007,8 @@ export default function TimesheetsPage() {
                       )}
                     </span>
                   ))}
-                </div>
-              </div>
+                      </div>
+                    </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
@@ -952,7 +1024,7 @@ export default function TimesheetsPage() {
                     className="input-field w-full px-3 py-2 text-sm"
                     required
                   />
-                </div>
+                      </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">Phase</label>
                   <select
@@ -966,8 +1038,8 @@ export default function TimesheetsPage() {
                       </option>
                     ))}
                   </select>
-                </div>
-              </div>
+                      </div>
+                    </div>
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
@@ -982,7 +1054,7 @@ export default function TimesheetsPage() {
                   placeholder="Describe work completed..."
                   required
                 />
-              </div>
+                    </div>
 
               <div className="flex justify-end gap-2">
                 <button
@@ -1000,10 +1072,10 @@ export default function TimesheetsPage() {
                   {savingEntry && <Loader2 className="h-4 w-4 animate-spin" />}
                   {savingEntry ? "Saving..." : editingEntry ? "Save Changes" : "Add Entry"}
                 </button>
-              </div>
+                    </div>
             </form>
-          </div>
-        </div>
+                </div>
+              </div>
       )}
 
       {/* Add Leave Modal */}
@@ -1018,7 +1090,7 @@ export default function TimesheetsPage() {
               >
                 <X className="h-5 w-5" />
               </button>
-            </div>
+                  </div>
             <form onSubmit={handleSaveLeave} className="space-y-4">
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">Leave Type</label>
@@ -1033,7 +1105,7 @@ export default function TimesheetsPage() {
                     </option>
                   ))}
                 </select>
-              </div>
+                    </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">Start Date</label>
@@ -1044,7 +1116,7 @@ export default function TimesheetsPage() {
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                     required
                   />
-                </div>
+                      </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">End Date</label>
                   <input
@@ -1054,8 +1126,8 @@ export default function TimesheetsPage() {
                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                     required
                   />
-                </div>
-              </div>
+                      </div>
+                    </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
                   Optional Note
@@ -1068,7 +1140,7 @@ export default function TimesheetsPage() {
                   placeholder="Optional leave description..."
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                 />
-              </div>
+                    </div>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -1085,8 +1157,40 @@ export default function TimesheetsPage() {
                   {savingLeave && <Loader2 className="h-4 w-4 animate-spin" />}
                   {savingLeave ? "Saving..." : "Submit Leave"}
                 </button>
-              </div>
+                    </div>
             </form>
+                </div>
+              </div>
+      )}
+      {/* Delete Confirmation Modal */}
+      {confirmDeleteIds && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <div className="card-surface w-full max-w-sm p-6 shadow-xl">
+            <h2 className="text-lg font-bold text-[#10182C]">Confirm Delete</h2>
+            <p className="mt-2 text-sm text-[#4B5563]">
+              {confirmDeleteIds.length === 1
+                ? "Are you sure you want to delete this record?"
+                : `Are you sure you want to delete ${confirmDeleteIds.length} selected records?`}
+            </p>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deletingConfirm}
+                onClick={() => setConfirmDeleteIds(null)}
+                className="btn-secondary px-4 py-2 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingConfirm}
+                onClick={executeConfirmedDelete}
+                className="btn-danger inline-flex items-center gap-1.5 px-4 py-2 text-sm"
+              >
+                {deletingConfirm && <Loader2 className="h-4 w-4 animate-spin" />}
+                {deletingConfirm ? "Deleting..." : "Confirm"}
+              </button>
+            </div>
           </div>
         </div>
       )}

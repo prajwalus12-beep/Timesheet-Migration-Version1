@@ -14,7 +14,6 @@ import {
   Loader2,
   LogOut,
   Menu,
-  Search,
   Settings,
   ShieldCheck,
   TableProperties,
@@ -96,7 +95,6 @@ export function DashboardShell({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [navigatingTo, setNavigatingTo] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [quickSearch, setQuickSearch] = useState("");
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -316,17 +314,6 @@ export function DashboardShell({
             >
               <Menu className="h-5 w-5" />
             </button>
-
-            <form onSubmit={handleQuickSearchSubmit} className="relative w-full max-w-xs">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#718096]" />
-              <input
-                type="text"
-                value={quickSearch}
-                onChange={(e) => setQuickSearch(e.target.value)}
-                placeholder="Jump to page..."
-                className="input-field w-full py-1.5 pl-9 pr-3 text-sm"
-              />
-            </form>
           </div>
 
           <div className="flex items-center gap-3">
