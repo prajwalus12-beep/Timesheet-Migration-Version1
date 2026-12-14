@@ -166,19 +166,6 @@ export function DashboardShell({
     }
   }
 
-  function handleQuickSearchSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    const q = quickSearch.trim().toLowerCase();
-    if (!q) return;
-    const match = navItems.find(
-      (item) => item.visible && item.label.toLowerCase().includes(q)
-    );
-    if (match) {
-      router.push(match.href);
-      setQuickSearch("");
-    }
-  }
-
   const pageMeta = PAGE_TITLES[pathname] ?? {
     title: "FMP Timesheet",
     subtitle: "Workspace overview",
