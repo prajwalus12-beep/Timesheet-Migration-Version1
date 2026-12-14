@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Lock, Mail, User, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, Lock, Mail, User, X } from "lucide-react";
 import { isWeakPassword, WEAK_PASSWORD_WARNING } from "@/lib/passwordWarning";
 
 interface LoginUserOption {
@@ -10,6 +10,15 @@ interface LoginUserOption {
   employeeId: string | null;
   employeeName: string;
   isActive: boolean;
+}
+
+function formatProperName(name: string): string {
+  return name
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
 }
 
 export default function LoginPage() {
@@ -106,7 +115,8 @@ export default function LoginPage() {
                 >
                   {users.map((u) => (
                     <option key={u.username} value={u.username}>
-                      {u.employeeName} ({u.username}){u.isActive ? "" : " [Inactive]"}
+                      {formatProperName(u.employeeName)}
+                      {u.isActive ? "" : " [Inactive]"}
                     </option>
                   ))}
                 </select>
@@ -152,9 +162,10 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting || !username}
-              className="btn-primary w-full px-4 py-2.5 text-sm"
+              className="btn-primary inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 text-sm"
             >
-              {submitting ? "Signing in..." : "Login"}
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+              <span>{submitting ? "Signing in..." : "Login"}</span>
             </button>
 
             <div className="text-center">

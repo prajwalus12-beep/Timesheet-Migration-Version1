@@ -321,6 +321,7 @@ export interface SummaryReportEmployeeRow {
   totalHours: number;
   totalDays: number;
   dailyHours: Record<string, number>;
+  dailyLeaveLabel?: Record<string, string>;
   missingWeekdays: string[];
 }
 
@@ -354,7 +355,7 @@ export async function buildStyledSummaryXlsx(
   });
 
   for (const emp of rows) {
-    const dayVals = weekdays.map((d) => emp.dailyHours[d] ?? 0);
+    const dayVals = weekdays.map((d) => emp.dailyLeaveLabel?.[d] ?? (emp.dailyHours[d] ?? 0));
     const r = ws.addRow([
       sanitizeSpreadsheetCell(emp.employeeId),
       sanitizeSpreadsheetCell(emp.employeeName),

@@ -294,6 +294,8 @@ export default function ProjectUpdatesV2Page() {
                   <th className="px-2 py-2.5 text-center">WA</th>
                   <th className="px-2 py-2.5 text-center">WS</th>
                   <th className="px-3 py-2.5">Trello Link</th>
+                  <th className="px-3 py-2.5">Prototype Link</th>
+                  <th className="px-3 py-2.5">Slack Link</th>
                   <th className="px-3 py-2.5">Notes</th>
                 </tr>
               </thead>
@@ -406,6 +408,24 @@ export default function ProjectUpdatesV2Page() {
                         disabled={readOnly}
                         value={r.trelloLink}
                         onChange={(e) => updateField(r.id, "trelloLink", e.target.value)}
+                        placeholder="https://..."
+                        className="w-40 rounded border border-slate-200 px-2 py-1 disabled:bg-transparent"
+                      />
+                    </td>
+                    <td className={`px-2 py-1.5 ${cellBg(orig, "prototypeLink")}`}>
+                      <input
+                        disabled={readOnly}
+                        value={r.prototypeLink}
+                        onChange={(e) => updateField(r.id, "prototypeLink", e.target.value)}
+                        placeholder="https://..."
+                        className="w-40 rounded border border-slate-200 px-2 py-1 disabled:bg-transparent"
+                      />
+                    </td>
+                    <td className={`px-2 py-1.5 ${cellBg(orig, "slackLink")}`}>
+                      <input
+                        disabled={readOnly}
+                        value={r.slackLink}
+                        onChange={(e) => updateField(r.id, "slackLink", e.target.value)}
                         placeholder="https://..."
                         className="w-40 rounded border border-slate-200 px-2 py-1 disabled:bg-transparent"
                       />

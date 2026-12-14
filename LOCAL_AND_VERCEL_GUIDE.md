@@ -178,3 +178,7 @@ Standard Employee	QA101	alice tester	Alice Tester	Active employee (status = 1, p
 Permitted Employee	QA102	bob editor	Bob Editor	Active employee with project_update_access = true & allow_add_project = true
 Intern	QA103	charlie intern	Charlie Intern	Active Intern (emp_type = 'Intern', excluded from Reports headcount)
 Inactive Employee	QA104	dana inactive	Dana Inactive	Inactive (status = 0, read-only login access)
+
+
+vercel live link
+https://usnewtimesheet.vercel.app/login

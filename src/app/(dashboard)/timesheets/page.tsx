@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   Edit2,
+  Loader2,
   Mail,
   Plus,
   Trash2,
@@ -60,15 +61,17 @@ export default function TimesheetsPage() {
     endDate: "",
   });
 
-  const [preset, setPreset] = useState<string>("this_week");
+  const [preset, setPreset] = useState<string>("ytd");
   const [customStart, setCustomStart] = useState<string>("");
   const [customEnd, setCustomEnd] = useState<string>("");
   const [filterEmpId, setFilterEmpId] = useState<string>("");
   const [filterProjectCode, setFilterProjectCode] = useState<string>("");
+  const [activeTileFilter, setActiveTileFilter] = useState<string>("ALL");
   const [sortBy, setSortBy] = useState<"date" | "projectCode" | "projectName">("date");
   const [page, setPage] = useState(1);
 
   const [loading, setLoading] = useState(true);
+  const [busyRowId, setBusyRowId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Add / Edit Entry Modal state
@@ -153,8 +156,33 @@ export default function TimesheetsPage() {
     loadTimesheets();
   }, [loadTimesheets, preset, customStart, customEnd]);
 
+  const summaryCounts = useMemo(() => {
+    let sl = 0;
+    let pl = 0;
+    let cl = 0;
+    let ul = 0;
+    for (const e of entries) {
+      if (e.projectCode === "LEAVE-SL") sl += 1;
+      else if (e.projectCode === "LEAVE-PL") pl += 1;
+      else if (e.projectCode === "LEAVE-CL") cl += 1;
+      else if (e.projectCode === "LEAVE-UL") ul += 1;
+    }
+    return {
+      total: entries.length,
+      sl,
+      pl,
+      cl,
+      ul,
+    };
+  }, [entries]);
+
+  const tileFilteredEntries = useMemo(() => {
+    if (activeTileFilter === "ALL") return entries;
+    return entries.filter((e) => e.projectCode === activeTileFilter);
+  }, [entries, activeTileFilter]);
+
   const sortedEntries = useMemo(() => {
-    const copy = [...entries];
+    const copy = [...tileFilteredEntries];
     copy.sort((a, b) => {
       if (sortBy === "projectCode") return a.projectCode.localeCompare(b.projectCode);
       if (sortBy === "projectName") return a.projectName.localeCompare(b.projectName);
@@ -162,11 +190,11 @@ export default function TimesheetsPage() {
       return 0;
     });
     return copy;
-  }, [entries, sortBy]);
+  }, [tileFilteredEntries, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(sortedEntries.length / PAGE_SIZE));
   const pagedEntries = sortedEntries.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const totalHours = entries.reduce((acc, e) => acc + e.hours, 0);
+  const totalHours = tileFilteredEntries.reduce((acc, e) => acc + e.hours, 0);
 
   const pickerProjects = useMemo(() => {
     const q = projectSearch.trim().toLowerCase();
@@ -316,28 +344,38 @@ export default function TimesheetsPage() {
   }
 
   async function handleDuplicate(entry: TimesheetEntry) {
-    const res = await fetch(`/api/timesheets/${encodeURIComponent(entry.id)}/duplicate`, {
-      method: "POST",
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      showToast("err", data?.error?.message || "Unable to duplicate entry.");
-    } else {
-      showToast("ok", "Entry duplicated.");
-      loadTimesheets();
+    setBusyRowId(`dup:${entry.id}`);
+    try {
+      const res = await fetch(`/api/timesheets/${encodeURIComponent(entry.id)}/duplicate`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast("err", data?.error?.message || "Unable to duplicate entry.");
+      } else {
+        showToast("ok", "Entry duplicated.");
+        loadTimesheets();
+      }
+    } finally {
+      setBusyRowId(null);
     }
   }
 
   async function handleDelete(entry: TimesheetEntry) {
-    const res = await fetch(`/api/timesheets/${encodeURIComponent(entry.id)}`, {
-      method: "DELETE",
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      showToast("err", data?.error?.message || "Unable to delete entry.");
-    } else {
-      showToast("ok", data.message || "Removed.");
-      loadTimesheets();
+    setBusyRowId(`del:${entry.id}`);
+    try {
+      const res = await fetch(`/api/timesheets/${encodeURIComponent(entry.id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast("err", data?.error?.message || "Unable to delete entry.");
+      } else {
+        showToast("ok", data.message || "Removed.");
+        loadTimesheets();
+      }
+    } finally {
+      setBusyRowId(null);
     }
   }
 
@@ -371,8 +409,9 @@ export default function TimesheetsPage() {
     }
     if (filterEmpId) qs.set("empId", filterEmpId);
     if (filterProjectCode) qs.set("projectCode", filterProjectCode);
+    if (activeTileFilter !== "ALL") qs.set("leaveType", activeTileFilter);
     return `/api/timesheets/export?${qs.toString()}`;
-  }, [preset, customStart, customEnd, filterEmpId, filterProjectCode]);
+  }, [preset, customStart, customEnd, filterEmpId, filterProjectCode, activeTileFilter]);
 
   return (
     <div className="space-y-5">
@@ -388,11 +427,44 @@ export default function TimesheetsPage() {
         </div>
       )}
 
+      {/* Clickable Summary Count Tiles */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {[
+          { key: "ALL", label: "Total Timesheet Entries", count: summaryCounts.total },
+          { key: "LEAVE-SL", label: "Total SL (Sick Leave)", count: summaryCounts.sl },
+          { key: "LEAVE-PL", label: "Total PL (Earned/Paid)", count: summaryCounts.pl },
+          { key: "LEAVE-CL", label: "Total CL (Casual Leave)", count: summaryCounts.cl },
+          { key: "LEAVE-UL", label: "Total UL (Unpaid Leave)", count: summaryCounts.ul },
+        ].map((tile) => {
+          const isSelected = activeTileFilter === tile.key;
+          return (
+            <button
+              key={tile.key}
+              type="button"
+              onClick={() => {
+                setActiveTileFilter((prev) =>
+                  prev === tile.key && tile.key !== "ALL" ? "ALL" : tile.key
+                );
+                setPage(1);
+              }}
+              className={`card-surface p-4 text-left transition ${
+                isSelected
+                  ? "border-2 border-[#10182C] bg-[#F1F4F9]"
+                  : "hover:border-[#94A3B8]"
+              }`}
+            >
+              <p className="text-xs font-medium text-[#718096]">{tile.label}</p>
+              <p className="mt-1 text-2xl font-bold text-[#10182C]">{tile.count}</p>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Action Bar */}
       <div className="card-surface flex flex-wrap items-center justify-between gap-3 p-4">
         <div>
           <p className="text-sm font-semibold text-slate-900">
-            Showing {entries.length} entry/entries · {totalHours.toFixed(1)} hrs total
+            Showing {tileFilteredEntries.length} entry/entries · {totalHours.toFixed(1)} hrs total
           </p>
           {range.startDate && (
             <p className="text-xs text-slate-500">
@@ -452,6 +524,16 @@ export default function TimesheetsPage() {
             <Download className="h-4 w-4" />
             Export .xlsx
           </a>
+
+          {activeTileFilter.startsWith("LEAVE-") && (
+            <a
+              href={exportUrl}
+              className="btn-primary inline-flex min-h-[40px] items-center gap-1.5 px-3.5 py-2 text-sm"
+            >
+              <Download className="h-4 w-4" />
+              Export {activeTileFilter.replace("LEAVE-", "")} .xlsx
+            </a>
+          )}
         </div>
       </div>
 
@@ -464,6 +546,7 @@ export default function TimesheetsPage() {
             onChange={(e) => setPreset(e.target.value)}
             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
           >
+            <option value="ytd">Year to Date (YTD)</option>
             <option value="this_week">This Week</option>
             <option value="last_week">Last Week</option>
             <option value="current_cycle">Current 4-Week Cycle</option>
@@ -604,23 +687,33 @@ export default function TimesheetsPage() {
                               </button>
                               <button
                                 onClick={() => handleDuplicate(entry)}
+                                disabled={busyRowId !== null}
                                 title="Duplicate"
-                                className="rounded-lg p-1.5 text-[#718096] hover:bg-[#F1F4F9] hover:text-emerald-600"
+                                className="rounded-lg p-1.5 text-[#718096] hover:bg-[#F1F4F9] hover:text-emerald-600 disabled:opacity-50"
                               >
-                                <Copy className="h-4 w-4" />
+                                {busyRowId === `dup:${entry.id}` ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Copy className="h-4 w-4" />
+                                )}
                               </button>
                             </>
                           )}
                           <button
                             onClick={() => handleDelete(entry)}
+                            disabled={busyRowId !== null}
                             title={
                               entry.projectCode.startsWith("HOLIDAY")
                                 ? "Remove Holiday Override"
                                 : "Delete"
                             }
-                            className="rounded-lg p-1.5 text-[#718096] hover:bg-red-50 hover:text-red-600"
+                            className="rounded-lg p-1.5 text-[#718096] hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            {busyRowId === `del:${entry.id}` ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-4 w-4" />
+                            )}
                           </button>
                         </div>
                       ) : entry.isLocked ? (
@@ -902,8 +995,9 @@ export default function TimesheetsPage() {
                 <button
                   type="submit"
                   disabled={savingEntry}
-                  className="btn-primary px-4 py-2 text-sm"
+                  className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-sm"
                 >
+                  {savingEntry && <Loader2 className="h-4 w-4 animate-spin" />}
                   {savingEntry ? "Saving..." : editingEntry ? "Save Changes" : "Add Entry"}
                 </button>
               </div>
@@ -986,8 +1080,9 @@ export default function TimesheetsPage() {
                 <button
                   type="submit"
                   disabled={savingLeave}
-                  className="btn-primary px-4 py-2 text-sm"
+                  className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-sm"
                 >
+                  {savingLeave && <Loader2 className="h-4 w-4 animate-spin" />}
                   {savingLeave ? "Saving..." : "Submit Leave"}
                 </button>
               </div>

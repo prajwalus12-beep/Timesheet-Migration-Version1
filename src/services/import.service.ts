@@ -77,12 +77,38 @@ function cellToText(value: ExcelJS.CellValue): string {
 function normalizeDateCell(raw: string): string | null {
   const s = raw.trim();
   if (!s) return null;
+
+  // 1. Excel serial date number (e.g. 46169 -> 2026-05-27)
+  if (/^\d{5}(\.\d+)?$/.test(s)) {
+    const serial = Math.floor(Number(s));
+    if (serial >= 10000 && serial <= 99999) {
+      const excelEpochMs = Date.UTC(1899, 11, 30);
+      const dt = new Date(excelEpochMs + serial * 86_400_000);
+      return formatUtcDate(dt);
+    }
+  }
+
+  // 2. ISO YYYY-MM-DD
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+
+  // 3. DD-MM-YYYY or DD/MM/YYYY
+  const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (dmy) {
+    const day = Number(dmy[1]);
+    const month = Number(dmy[2]);
+    const year = Number(dmy[3]);
+    if (year >= 1900 && year <= 2100 && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    }
+  }
+
+  // 4. Fallback JS Date parse with strict year bounds
   const parsed = new Date(s);
   if (!Number.isNaN(parsed.getTime())) {
-    return formatUtcDate(
-      new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()))
-    );
+    const y = parsed.getUTCFullYear();
+    if (y >= 1900 && y <= 2100) {
+      return formatUtcDate(new Date(Date.UTC(y, parsed.getUTCMonth(), parsed.getUTCDate())));
+    }
   }
   return null;
 }
@@ -486,204 +512,271 @@ export async function commitProjectUpdatesImport(
     empLookup.set(e.employeeName.trim().toLowerCase(), e.employeeName);
   }
 
-  // Deduplicate project_code within file (last or first wins cleanly; Streamlit keeps first seen)
+  // Deduplicate project_code within file (keep first occurrence)
   const seenCodes = new Set<string>();
   const deduped: Record<string, string>[] = [];
+  let skippedCount = 0;
   for (const r of rows) {
     const code = (r[fieldToHeader.projectCode] || "").trim();
-    if (!code) continue;
+    if (!code) {
+      skippedCount += 1;
+      continue;
+    }
     const upper = code.toUpperCase();
-    if (seenCodes.has(upper)) continue;
+    if (seenCodes.has(upper)) {
+      skippedCount += 1;
+      continue;
+    }
     seenCodes.add(upper);
     deduped.push(r);
   }
 
-  let syncedCount = 0;
+  const allCodes = deduped.map((r) => r[fieldToHeader.projectCode].trim());
+  const [existingProjects, existingReports] = await Promise.all([
+    prisma.project.findMany({
+      where: { projectCode: { in: allCodes } },
+      select: { projectCode: true },
+    }),
+    prisma.projectReport.findMany({
+      where: { projectCode: { in: allCodes } },
+      select: { projectCode: true },
+    }),
+  ]);
 
-  await prisma.$transaction(
-    async (tx) => {
-      const BATCH_SIZE = 20;
-      for (let i = 0; i < deduped.length; i += BATCH_SIZE) {
-        const chunk = deduped.slice(i, i + BATCH_SIZE);
-        await Promise.all(
-          chunk.map(async (r) => {
-            const projectCode = r[fieldToHeader.projectCode].trim();
-            const projectName = r[fieldToHeader.projectName].trim();
-            const leadRaw = fieldToHeader.leadEngineer ? r[fieldToHeader.leadEngineer].trim() : "";
-            const leadEngineer = empLookup.get(leadRaw.toLowerCase()) || leadRaw || "Unassigned";
-            const priority = fieldToHeader.priority
-              ? normalizePriority(r[fieldToHeader.priority]) || "1"
-              : "1";
-            const status = fieldToHeader.status
-              ? r[fieldToHeader.status].trim() || "In progress"
-              : "In progress";
-            const phase = fieldToHeader.phase
-              ? r[fieldToHeader.phase].trim() || "Analysis"
-              : "Analysis";
-            const trelloLink = fieldToHeader.trelloLink
-              ? r[fieldToHeader.trelloLink].trim() || null
-              : null;
-            const prototypeLink = fieldToHeader.prototypeLink
-              ? r[fieldToHeader.prototypeLink].trim() || null
-              : null;
-            const slackLink = fieldToHeader.slackLink
-              ? r[fieldToHeader.slackLink].trim() || null
-              : null;
-            const startDate = fieldToHeader.startDate
-              ? normalizeDateCell(r[fieldToHeader.startDate])
-              : null;
-            const endDate = fieldToHeader.endDate
-              ? normalizeDateCell(r[fieldToHeader.endDate])
-              : null;
-            const estNum = fieldToHeader.estimatedDays
-              ? Number(r[fieldToHeader.estimatedDays])
-              : NaN;
-            const estimatedDays = Number.isFinite(estNum) ? Math.round(estNum) : null;
-            const actNum = fieldToHeader.actualDays ? Number(r[fieldToHeader.actualDays]) : NaN;
-            const actualDays = Number.isFinite(actNum) ? roundActualDaysHalfUp(actNum) : null;
-            const notes = fieldToHeader.notes ? r[fieldToHeader.notes].trim() || null : null;
+  const existingProjectSet = new Set(existingProjects.map((p) => p.projectCode));
+  const existingReportSet = new Set(existingReports.map((p) => p.projectCode));
 
-            // 1. Upsert canonical project master row (Fernet-encrypted project_name)
-            await tx.project.upsert({
-              where: { projectCode },
-              update: {
-                projectName: encryptFernet(projectName),
-                status,
-                priority,
-                leadEngineer,
-                trelloLink,
-              },
-              create: {
-                projectCode,
-                projectName: encryptFernet(projectName),
-                status,
-                priority,
-                leadEngineer,
-                trelloLink,
-              },
-            });
+  const projectsToCreate: Array<{
+    projectCode: string;
+    projectName: string;
+    status: string;
+    priority: string;
+    leadEngineer: string;
+    trelloLink: string | null;
+  }> = [];
+  const projectsToUpdate: Array<{
+    projectCode: string;
+    data: {
+      projectName: string;
+      status: string;
+      priority: string;
+      leadEngineer: string;
+      trelloLink: string | null;
+    };
+  }> = [];
 
-            // 2. Upsert project_reports row & reset *_updated flags for columns present in sheet
-            const updatePayload: Record<string, unknown> = {
-              projectName,
-              projectNameUpdated: false,
-            };
-            if (fieldToHeader.leadEngineer) {
-              updatePayload.leadEngineer = leadEngineer;
-              updatePayload.leadEngineerUpdated = false;
-            }
-            if (fieldToHeader.priority) {
-              updatePayload.priority = priority;
-              updatePayload.priorityUpdated = false;
-            }
-            if (fieldToHeader.status) {
-              updatePayload.status = status;
-              updatePayload.statusUpdated = false;
-            }
-            if (fieldToHeader.phase) {
-              updatePayload.phase = phase;
-              updatePayload.phaseUpdated = false;
-            }
-            if (fieldToHeader.startDate) {
-              updatePayload.startDate = startDate ? parseUtcDate(startDate) : null;
-              updatePayload.startDateUpdated = false;
-            }
-            if (fieldToHeader.endDate) {
-              updatePayload.endDate = endDate ? parseUtcDate(endDate) : null;
-              updatePayload.endDateUpdated = false;
-            }
-            if (fieldToHeader.trelloLink) {
-              updatePayload.trelloLink = trelloLink;
-              updatePayload.trelloLinkUpdated = false;
-            }
-            if (fieldToHeader.prototypeLink) {
-              updatePayload.prototypeLink = prototypeLink;
-              updatePayload.prototypeLinkUpdated = false;
-            }
-            if (fieldToHeader.slackLink) {
-              updatePayload.slackLink = slackLink;
-              updatePayload.slackLinkUpdated = false;
-            }
-            if (fieldToHeader.checkboxBc) {
-              updatePayload.checkboxBc = booleanToDbCheckbox(
-                parseCheckboxCell(r[fieldToHeader.checkboxBc])
-              );
-              updatePayload.checkboxBcUpdated = false;
-            }
-            if (fieldToHeader.checkboxTrello) {
-              updatePayload.checkboxTrello = booleanToDbCheckbox(
-                parseCheckboxCell(r[fieldToHeader.checkboxTrello])
-              );
-              updatePayload.checkboxTrelloUpdated = false;
-            }
-            if (fieldToHeader.checkboxWa) {
-              updatePayload.checkboxWa = booleanToDbCheckbox(
-                parseCheckboxCell(r[fieldToHeader.checkboxWa])
-              );
-              updatePayload.checkboxWaUpdated = false;
-            }
-            if (fieldToHeader.checkboxWs) {
-              updatePayload.checkboxWs = booleanToDbCheckbox(
-                parseCheckboxCell(r[fieldToHeader.checkboxWs])
-              );
-              updatePayload.checkboxWsUpdated = false;
-            }
-            if (fieldToHeader.estimatedDays) {
-              updatePayload.estimatedDays = estimatedDays;
-              updatePayload.estimatedDaysUpdated = false;
-            }
-            if (fieldToHeader.actualDays) {
-              updatePayload.actualDays = actualDays;
-              updatePayload.actualDaysUpdated = false;
-            }
-            if (fieldToHeader.notes) {
-              updatePayload.notes = notes;
-              updatePayload.notesUpdated = false;
-            }
+  const reportsToCreate: Array<Record<string, unknown>> = [];
+  const reportsToUpdate: Array<{ projectCode: string; data: Record<string, unknown> }> = [];
 
-            await tx.projectReport.upsert({
-              where: { projectCode },
-              update: updatePayload,
-              create: {
-                projectCode,
-                projectName,
-                leadEngineer,
-                priority,
-                status,
-                phase,
-                startDate: startDate ? parseUtcDate(startDate) : null,
-                endDate: endDate ? parseUtcDate(endDate) : null,
-                trelloLink,
-                prototypeLink,
-                slackLink,
-                checkboxBc: fieldToHeader.checkboxBc
-                  ? booleanToDbCheckbox(parseCheckboxCell(r[fieldToHeader.checkboxBc]))
-                  : null,
-                checkboxTrello: fieldToHeader.checkboxTrello
-                  ? booleanToDbCheckbox(parseCheckboxCell(r[fieldToHeader.checkboxTrello]))
-                  : null,
-                checkboxWa: fieldToHeader.checkboxWa
-                  ? booleanToDbCheckbox(parseCheckboxCell(r[fieldToHeader.checkboxWa]))
-                  : null,
-                checkboxWs: fieldToHeader.checkboxWs
-                  ? booleanToDbCheckbox(parseCheckboxCell(r[fieldToHeader.checkboxWs]))
-                  : null,
-                estimatedDays,
-                actualDays,
-                notes,
-              },
-            });
+  for (const r of deduped) {
+    const projectCode = r[fieldToHeader.projectCode].trim();
+    const projectName = r[fieldToHeader.projectName].trim();
+    const leadRaw = fieldToHeader.leadEngineer ? r[fieldToHeader.leadEngineer].trim() : "";
+    const leadEngineer = empLookup.get(leadRaw.toLowerCase()) || leadRaw || "Unassigned";
+    const priority = fieldToHeader.priority
+      ? normalizePriority(r[fieldToHeader.priority]) || "1"
+      : "1";
+    const status = fieldToHeader.status
+      ? r[fieldToHeader.status].trim() || "In progress"
+      : "In progress";
+    const phase = fieldToHeader.phase ? r[fieldToHeader.phase].trim() || "Analysis" : "Analysis";
+    const trelloLink = fieldToHeader.trelloLink ? r[fieldToHeader.trelloLink].trim() || null : null;
+    const prototypeLink = fieldToHeader.prototypeLink
+      ? r[fieldToHeader.prototypeLink].trim() || null
+      : null;
+    const slackLink = fieldToHeader.slackLink ? r[fieldToHeader.slackLink].trim() || null : null;
+    const startDate = fieldToHeader.startDate ? normalizeDateCell(r[fieldToHeader.startDate]) : null;
+    const endDate = fieldToHeader.endDate ? normalizeDateCell(r[fieldToHeader.endDate]) : null;
+    const estNum = fieldToHeader.estimatedDays ? Number(r[fieldToHeader.estimatedDays]) : NaN;
+    const estimatedDays = Number.isFinite(estNum) ? Math.round(estNum) : null;
+    const actNum = fieldToHeader.actualDays ? Number(r[fieldToHeader.actualDays]) : NaN;
+    const actualDays = Number.isFinite(actNum) ? roundActualDaysHalfUp(actNum) : null;
+    const notes = fieldToHeader.notes ? r[fieldToHeader.notes].trim() || null : null;
 
-            syncedCount += 1;
-          })
-        );
+    const encryptedName = encryptFernet(projectName);
+    if (existingProjectSet.has(projectCode)) {
+      projectsToUpdate.push({
+        projectCode,
+        data: { projectName: encryptedName, status, priority, leadEngineer, trelloLink },
+      });
+    } else {
+      projectsToCreate.push({
+        projectCode,
+        projectName: encryptedName,
+        status,
+        priority,
+        leadEngineer,
+        trelloLink,
+      });
+    }
+
+    if (existingReportSet.has(projectCode)) {
+      const updatePayload: Record<string, unknown> = {
+        projectName,
+        projectNameUpdated: false,
+      };
+      if (fieldToHeader.leadEngineer) {
+        updatePayload.leadEngineer = leadEngineer;
+        updatePayload.leadEngineerUpdated = false;
       }
-    },
-    { maxWait: 10000, timeout: 60000 }
-  );
+      if (fieldToHeader.priority) {
+        updatePayload.priority = priority;
+        updatePayload.priorityUpdated = false;
+      }
+      if (fieldToHeader.status) {
+        updatePayload.status = status;
+        updatePayload.statusUpdated = false;
+      }
+      if (fieldToHeader.phase) {
+        updatePayload.phase = phase;
+        updatePayload.phaseUpdated = false;
+      }
+      if (fieldToHeader.startDate) {
+        updatePayload.startDate = startDate ? parseUtcDate(startDate) : null;
+        updatePayload.startDateUpdated = false;
+      }
+      if (fieldToHeader.endDate) {
+        updatePayload.endDate = endDate ? parseUtcDate(endDate) : null;
+        updatePayload.endDateUpdated = false;
+      }
+      if (fieldToHeader.trelloLink) {
+        updatePayload.trelloLink = trelloLink;
+        updatePayload.trelloLinkUpdated = false;
+      }
+      if (fieldToHeader.prototypeLink) {
+        updatePayload.prototypeLink = prototypeLink;
+        updatePayload.prototypeLinkUpdated = false;
+      }
+      if (fieldToHeader.slackLink) {
+        updatePayload.slackLink = slackLink;
+        updatePayload.slackLinkUpdated = false;
+      }
+      if (fieldToHeader.checkboxBc) {
+        updatePayload.checkboxBc = booleanToDbCheckbox(parseCheckboxCell(r[fieldToHeader.checkboxBc]));
+        updatePayload.checkboxBcUpdated = false;
+      }
+      if (fieldToHeader.checkboxTrello) {
+        updatePayload.checkboxTrello = booleanToDbCheckbox(
+          parseCheckboxCell(r[fieldToHeader.checkboxTrello])
+        );
+        updatePayload.checkboxTrelloUpdated = false;
+      }
+      if (fieldToHeader.checkboxWa) {
+        updatePayload.checkboxWa = booleanToDbCheckbox(parseCheckboxCell(r[fieldToHeader.checkboxWa]));
+        updatePayload.checkboxWaUpdated = false;
+      }
+      if (fieldToHeader.checkboxWs) {
+        updatePayload.checkboxWs = booleanToDbCheckbox(parseCheckboxCell(r[fieldToHeader.checkboxWs]));
+        updatePayload.checkboxWsUpdated = false;
+      }
+      if (fieldToHeader.estimatedDays) {
+        updatePayload.estimatedDays = estimatedDays;
+        updatePayload.estimatedDaysUpdated = false;
+      }
+      if (fieldToHeader.actualDays) {
+        updatePayload.actualDays = actualDays;
+        updatePayload.actualDaysUpdated = false;
+      }
+      if (fieldToHeader.notes) {
+        updatePayload.notes = notes;
+        updatePayload.notesUpdated = false;
+      }
+      reportsToUpdate.push({ projectCode, data: updatePayload });
+    } else {
+      reportsToCreate.push({
+        projectCode,
+        projectName,
+        leadEngineer,
+        priority,
+        status,
+        phase,
+        startDate: startDate ? parseUtcDate(startDate) : null,
+        endDate: endDate ? parseUtcDate(endDate) : null,
+        trelloLink,
+        prototypeLink,
+        slackLink,
+        checkboxBc: fieldToHeader.checkboxBc
+          ? booleanToDbCheckbox(parseCheckboxCell(r[fieldToHeader.checkboxBc]))
+          : null,
+        checkboxTrello: fieldToHeader.checkboxTrello
+          ? booleanToDbCheckbox(parseCheckboxCell(r[fieldToHeader.checkboxTrello]))
+          : null,
+        checkboxWa: fieldToHeader.checkboxWa
+          ? booleanToDbCheckbox(parseCheckboxCell(r[fieldToHeader.checkboxWa]))
+          : null,
+        checkboxWs: fieldToHeader.checkboxWs
+          ? booleanToDbCheckbox(parseCheckboxCell(r[fieldToHeader.checkboxWs]))
+          : null,
+        estimatedDays,
+        actualDays,
+        notes,
+      });
+    }
+  }
 
+  let createdCount = 0;
+  let updatedCount = 0;
+  let failedCount = 0;
+
+  // 1. Bulk insert new records in 1 query each
+  if (projectsToCreate.length > 0) {
+    const res = await prisma.project.createMany({
+      data: projectsToCreate,
+      skipDuplicates: true,
+    });
+    createdCount = res.count;
+  }
+  if (reportsToCreate.length > 0) {
+    await prisma.projectReport.createMany({
+      data: reportsToCreate as unknown as NonNullable<
+        Parameters<typeof prisma.projectReport.createMany>[0]
+      >["data"],
+      skipDuplicates: true,
+    });
+  }
+
+  // 2. Pipelined batch updates (non-interactive $transaction)
+  const CHUNK_SIZE = 50;
+  for (let i = 0; i < projectsToUpdate.length; i += CHUNK_SIZE) {
+    const chunk = projectsToUpdate.slice(i, i + CHUNK_SIZE);
+    try {
+      await prisma.$transaction(
+        chunk.map((item) =>
+          prisma.project.update({
+            where: { projectCode: item.projectCode },
+            data: item.data,
+          })
+        )
+      );
+      updatedCount += chunk.length;
+    } catch {
+      failedCount += chunk.length;
+    }
+  }
+
+  for (let i = 0; i < reportsToUpdate.length; i += CHUNK_SIZE) {
+    const chunk = reportsToUpdate.slice(i, i + CHUNK_SIZE);
+    try {
+      await prisma.$transaction(
+        chunk.map((item) =>
+          prisma.projectReport.update({
+            where: { projectCode: item.projectCode },
+            data: item.data,
+          })
+        )
+      );
+    } catch {
+      failedCount += chunk.length;
+    }
+  }
+
+  const syncedCount = createdCount + updatedCount;
   return {
-    message: `Successfully synchronized ${syncedCount} project(s) into Project Master and Project Updates.`,
+    message: `Synced ${syncedCount} project(s) (${createdCount} created, ${updatedCount} updated, ${skippedCount} skipped, ${failedCount} failed).`,
     syncedCount,
+    createdCount,
+    updatedCount,
+    skippedCount,
+    failedCount,
   };
 }

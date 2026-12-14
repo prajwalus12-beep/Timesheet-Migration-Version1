@@ -14,6 +14,7 @@ export async function GET(req: NextRequest) {
     const endParam = searchParams.get("endDate");
     const empId = searchParams.get("empId") || undefined;
     const projectCode = searchParams.get("projectCode") || undefined;
+    const leaveType = searchParams.get("leaveType") || undefined;
 
     const range =
       startParam && endParam
@@ -25,13 +26,21 @@ export async function GET(req: NextRequest) {
       endDate: range.endDate,
       empId,
       projectCode,
-      includeHolidays: false,
+      includeHolidays: leaveType === "HOLIDAY",
     });
 
-    // Exclude LEAVE- and HOLIDAY rows from billable Excel export
-    const exportable = rows.filter(
-      (r) => !r.projectCode.startsWith("LEAVE-") && r.projectCode !== "HOLIDAY" && !r.projectCode.startsWith("HOLIDAY-")
-    );
+    const exportable = leaveType
+      ? rows.filter((r) =>
+          leaveType === "HOLIDAY"
+            ? r.projectCode === "HOLIDAY" || r.projectCode.startsWith("HOLIDAY-")
+            : r.projectCode === leaveType
+        )
+      : rows.filter(
+          (r) =>
+            !r.projectCode.startsWith("LEAVE-") &&
+            r.projectCode !== "HOLIDAY" &&
+            !r.projectCode.startsWith("HOLIDAY-")
+        );
 
     const buffer = await buildCleanTimesheetXlsx(exportable);
 

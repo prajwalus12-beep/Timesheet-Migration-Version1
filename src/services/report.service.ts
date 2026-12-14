@@ -55,6 +55,7 @@ export async function generateReportSummary(startDate: string, endDate: string) 
       slackId: string | null;
       email: string | null;
       dailyHours: Record<string, number>;
+      dailyLeaveLabel: Record<string, string>;
       coveredDates: Set<string>;
       totalHours: number;
       monFriHours: number;
@@ -68,6 +69,7 @@ export async function generateReportSummary(startDate: string, endDate: string) 
       slackId: e.slackId,
       email: e.email,
       dailyHours: {},
+      dailyLeaveLabel: {},
       coveredDates: new Set<string>(),
       totalHours: 0,
       monFriHours: 0,
@@ -96,6 +98,11 @@ export async function generateReportSummary(startDate: string, endDate: string) 
     if (ts.empId && empMap.has(ts.empId)) {
       const empRec = empMap.get(ts.empId)!;
       empRec.dailyHours[dStr] = (empRec.dailyHours[dStr] || 0) + ts.hours;
+      if (pCode.startsWith("LEAVE-")) {
+        empRec.dailyLeaveLabel[dStr] = pCode.replace("LEAVE-", "");
+      } else if (pCode === "HOLIDAY" || pCode.startsWith("HOLIDAY-")) {
+        empRec.dailyLeaveLabel[dStr] = "Holiday";
+      }
       empRec.coveredDates.add(dStr);
       empRec.totalHours += ts.hours;
       if (weekdaySet.has(dStr)) {
@@ -160,6 +167,7 @@ export async function generateReportSummary(startDate: string, endDate: string) 
       totalDays: convertHoursToDays(emp.totalHours),
       monFriHours: Number(emp.monFriHours.toFixed(2)),
       dailyHours: emp.dailyHours,
+      dailyLeaveLabel: emp.dailyLeaveLabel,
       missingWeekdays,
       underEightWeekdays,
     };

@@ -114,6 +114,7 @@ export function getCurrentCycleDates(targetDateStr?: string): {
 }
 
 export type DateRangePreset =
+  | "ytd"
   | "this_week"
   | "last_week"
   | "current_cycle"
@@ -130,6 +131,10 @@ export function calculateReportDateRange(
   const { monday, sunday } = getWeekBounds(today);
 
   switch (preset) {
+    case "ytd": {
+      const year = today.slice(0, 4);
+      return { startDate: `${year}-01-01`, endDate: `${year}-12-31` };
+    }
     case "this_week":
       return { startDate: monday, endDate: sunday };
     case "last_week": {

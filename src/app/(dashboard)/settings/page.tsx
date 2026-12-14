@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Play, Plus, Send, Trash2 } from "lucide-react";
+import { Loader2, Play, Plus, Send, Trash2 } from "lucide-react";
 import { WEEKDAY_KEYS, type WeekdayKey } from "@/config/constants";
 
 interface EmployeePerm {
@@ -44,6 +44,7 @@ export default function SettingsPage() {
   const [holidays, setHolidays] = useState<HolidayItem[]>([]);
   const [newHolidayDate, setNewHolidayDate] = useState("");
   const [newHolidayName, setNewHolidayName] = useState("");
+  const [busyKey, setBusyKey] = useState<string | null>(null);
   const [cronHistory, setCronHistory] = useState<{
     reportHistory: Array<{ id: number; sentAt: string; period: string; status: number; triggerType: string }>;
     reminderLogs: Array<{ id: string; employeeId: string; weekStart: string; status: number; type: string }>;
@@ -162,7 +163,9 @@ export default function SettingsPage() {
 
   async function handleCreateHoliday(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch("/api/holidays", {
+    setBusyKey("create-holiday");
+    try {
+      const res = await fetch("/api/holidays", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -180,17 +183,25 @@ export default function SettingsPage() {
     } else {
       showToast("err", d?.error?.message || "Failed to add holiday.");
     }
+    } finally {
+      setBusyKey(null);
+    }
   }
 
   async function handleDeleteHoliday(id: number) {
     if (!confirm("Delete this holiday and remove its auto-generated timesheet rows?")) return;
-    const res = await fetch(`/api/holidays/${id}`, { method: "DELETE" });
+    setBusyKey(`del-holiday:${id}`);
+    try {
+      const res = await fetch(`/api/holidays/${id}`, { method: "DELETE" });
     const d = await res.json();
     if (res.ok) {
       showToast("ok", d.message);
       loadAll();
     } else {
       showToast("err", d?.error?.message || "Delete failed.");
+    }
+    } finally {
+      setBusyKey(null);
     }
   }
 
@@ -528,9 +539,11 @@ export default function SettingsPage() {
             </div>
             <button
               type="submit"
-              className="btn-primary px-4 py-2 text-sm"
+              disabled={busyKey === "create-holiday"}
+              className="btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-sm"
             >
-              Create Holiday
+              {busyKey === "create-holiday" && <Loader2 className="h-4 w-4 animate-spin" />}
+              {busyKey === "create-holiday" ? "Creating..." : "Create Holiday"}
             </button>
           </form>
 
@@ -547,10 +560,15 @@ export default function SettingsPage() {
                   </div>
                   <button
                     onClick={() => handleDeleteHoliday(h.id)}
-                    className="rounded p-1.5 text-red-600 hover:bg-red-50"
+                    disabled={busyKey !== null}
+                    className="rounded p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
                     aria-label="Delete holiday"
                   >
-                    <Trash2 className="h-4 w-4" />
+                    {busyKey === `del-holiday:${h.id}` ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-4 w-4" />
+                    )}
                   </button>
                 </div>
               ))}

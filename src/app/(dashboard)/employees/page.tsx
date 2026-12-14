@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Edit2, Eye, KeyRound, Search, Shield, UserPlus, X } from "lucide-react";
+import { Edit2, Eye, KeyRound, Loader2, Search, Shield, UserPlus, X } from "lucide-react";
 import { EMPLOYEE_TYPES } from "@/config/constants";
 import { isWeakPassword, WEAK_PASSWORD_WARNING } from "@/lib/passwordWarning";
 
@@ -49,6 +49,7 @@ export default function EmployeesPage() {
   // Dedicated Change Password Modal
   const [pwModalEmp, setPwModalEmp] = useState<EmployeeRecord | null>(null);
   const [pwModalValue, setPwModalValue] = useState("");
+  const [busyAction, setBusyAction] = useState<string | null>(null);
 
   // Edit Employee Modal
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -92,7 +93,9 @@ export default function EmployeesPage() {
   async function handleCreateEmployee(e: React.FormEvent) {
     e.preventDefault();
     setCreatedTempPass(null);
-    const res = await fetch("/api/employees", {
+    setBusyAction("create");
+    try {
+      const res = await fetch("/api/employees", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -118,11 +121,16 @@ export default function EmployeesPage() {
       setNewPassword("");
       loadData();
     }
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   async function handleUpdateEmployee(e: React.FormEvent) {
     e.preventDefault();
-    const res = await fetch(`/api/employees/${encodeURIComponent(selectedEmpId)}`, {
+    setBusyAction("edit");
+    try {
+      const res = await fetch(`/api/employees/${encodeURIComponent(selectedEmpId)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -143,10 +151,15 @@ export default function EmployeesPage() {
       setEditModalOpen(false);
       loadData();
     }
+    } finally {
+      setBusyAction(null);
+    }
   }
 
   async function toggleEmployee2fa(emp: EmployeeRecord) {
-    const res = await fetch(`/api/employees/${encodeURIComponent(emp.employeeId)}/2fa`, {
+    setBusyAction(`2fa:${emp.employeeId}`);
+    try {
+      const res = await fetch(`/api/employees/${encodeURIComponent(emp.employeeId)}/2fa`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ enabled: !emp.twoFaEnabled }),
@@ -157,6 +170,9 @@ export default function EmployeesPage() {
     } else {
       showToast("ok", data.message);
       loadData();
+    }
+    } finally {
+      setBusyAction(null);
     }
   }
 
@@ -457,8 +473,13 @@ export default function EmployeesPage() {
                 >
                   Close
                 </button>
-                <button type="submit" className="btn-primary px-5 py-2 text-sm">
-                  Create Employee
+                <button
+                  type="submit"
+                  disabled={busyAction === "create"}
+                  className="btn-primary inline-flex items-center gap-1.5 px-5 py-2 text-sm"
+                >
+                  {busyAction === "create" && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {busyAction === "create" ? "Creating..." : "Create Employee"}
                 </button>
               </div>
             </form>
@@ -583,8 +604,13 @@ export default function EmployeesPage() {
                 >
                   Cancel
                 </button>
-                <button type="submit" className="btn-primary px-5 py-2 text-sm">
-                  Save Changes
+                <button
+                  type="submit"
+                  disabled={busyAction === "edit"}
+                  className="btn-primary inline-flex items-center gap-1.5 px-5 py-2 text-sm"
+                >
+                  {busyAction === "edit" && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {busyAction === "edit" ? "Saving..." : "Save Changes"}
                 </button>
               </div>
             </form>

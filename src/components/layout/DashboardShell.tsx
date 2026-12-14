@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { isWeakPassword, WEAK_PASSWORD_WARNING } from "@/lib/passwordWarning";
@@ -11,6 +11,7 @@ import {
   FolderPlus,
   HelpCircle,
   KeyRound,
+  Loader2,
   LogOut,
   Menu,
   Search,
@@ -93,6 +94,8 @@ export function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [navigatingTo, setNavigatingTo] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [quickSearch, setQuickSearch] = useState("");
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -127,7 +130,12 @@ export function DashboardShell({
     .map((p) => p[0]?.toUpperCase() || "")
     .join("") || "U";
 
+  useEffect(() => {
+    setNavigatingTo(null);
+  }, [pathname]);
+
   async function handleLogout() {
+    setLoggingOut(true);
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();
@@ -212,15 +220,23 @@ export function DashboardShell({
               <Link
                 key={item.href}
                 href={item.href}
-                onClick={() => setDrawerOpen(false)}
-                className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                onClick={() => {
+                  setDrawerOpen(false);
+                  if (item.href !== pathname) setNavigatingTo(item.href);
+                }}
+                className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
                   active
                     ? "border border-[#94A3B8] bg-[#F1F4F9] font-semibold text-[#10182C]"
                     : "border border-transparent font-medium text-[#4B5563] hover:bg-[#F8FAFC] hover:text-[#10182C]"
                 }`}
               >
-                <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#10182C]" : "text-[#718096]"}`} />
-                <span>{item.label}</span>
+                <span className="flex items-center gap-3">
+                  <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#10182C]" : "text-[#718096]"}`} />
+                  <span>{item.label}</span>
+                </span>
+                {navigatingTo === item.href && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#10182C]" />
+                )}
               </Link>
             );
           })}
@@ -252,10 +268,15 @@ export function DashboardShell({
           </button>
           <button
             onClick={handleLogout}
+            disabled={loggingOut}
             className="btn-danger flex min-h-[36px] items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Logout</span>
+            {loggingOut ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <LogOut className="h-3.5 w-3.5" />
+            )}
+            <span>{loggingOut ? "Exiting..." : "Logout"}</span>
           </button>
         </div>
       </div>
@@ -280,6 +301,11 @@ export function DashboardShell({
 
       {/* Main Content Column */}
       <div className="flex min-w-0 flex-1 flex-col">
+        {navigatingTo && (
+          <div className="fixed inset-x-0 top-0 z-50 h-0.5 bg-[#E2E8F0]">
+            <div className="h-full w-1/2 animate-pulse bg-[#10182C]" />
+          </div>
+        )}
         {/* Top White Header */}
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-[#E2E8F0] bg-white px-4 sm:px-6">
           <div className="flex flex-1 items-center gap-3">

@@ -23,6 +23,13 @@ export default function ImportDataPage() {
   const [projFile, setProjFile] = useState<File | null>(null);
 
   const [projValidation, setProjValidation] = useState<ValidationResult | null>(null);
+  const [syncSummary, setSyncSummary] = useState<{
+    syncedCount: number;
+    createdCount: number;
+    updatedCount: number;
+    skippedCount: number;
+    failedCount: number;
+  } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -70,6 +77,7 @@ export default function ImportDataPage() {
   async function handleCommitProjects() {
     if (!projFile) return;
     setBusy("commit");
+    setSyncSummary(null);
     try {
       const fd = new FormData();
       fd.append("file", projFile);
@@ -78,6 +86,13 @@ export default function ImportDataPage() {
       if (!res.ok) showToast("err", data?.error?.message || "Commit failed.");
       else {
         showToast("ok", data.message);
+        setSyncSummary({
+          syncedCount: data.syncedCount ?? 0,
+          createdCount: data.createdCount ?? 0,
+          updatedCount: data.updatedCount ?? 0,
+          skippedCount: data.skippedCount ?? 0,
+          failedCount: data.failedCount ?? 0,
+        });
         setProjValidation(null);
       }
     } finally {
@@ -148,6 +163,34 @@ export default function ImportDataPage() {
             </button>
           )}
         </div>
+
+        {busy === "commit" && (
+          <div className="mt-4 flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-medium text-blue-900">
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+            <span>Synchronizing projects in bulk batches... Please wait.</span>
+          </div>
+        )}
+
+        {syncSummary && (
+          <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs sm:grid-cols-4">
+            <div>
+              <p className="text-emerald-700">Created</p>
+              <p className="text-lg font-bold text-emerald-900">{syncSummary.createdCount}</p>
+            </div>
+            <div>
+              <p className="text-emerald-700">Updated</p>
+              <p className="text-lg font-bold text-emerald-900">{syncSummary.updatedCount}</p>
+            </div>
+            <div>
+              <p className="text-slate-600">Skipped (Duplicates/Blank)</p>
+              <p className="text-lg font-bold text-slate-900">{syncSummary.skippedCount}</p>
+            </div>
+            <div>
+              <p className="text-red-600">Failed</p>
+              <p className="text-lg font-bold text-red-700">{syncSummary.failedCount}</p>
+            </div>
+          </div>
+        )}
 
         {projValidation && (
           <div className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs">

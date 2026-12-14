@@ -19,6 +19,7 @@ interface ReportSummaryResponse {
     totalHours: number;
     totalDays: number;
     dailyHours: Record<string, number>;
+    dailyLeaveLabel?: Record<string, string>;
     missingWeekdays: string[];
   }>;
   projectSummary: Array<{
@@ -402,15 +403,20 @@ export default function ReportsPage() {
                     <td className="px-3 py-2.5">{emp.totalDays.toFixed(2)}d</td>
                     {data.period.weekdays.map((wd) => {
                       const hrs = emp.dailyHours[wd] || 0;
+                      const leaveLabel = emp.dailyLeaveLabel?.[wd];
                       const isMissing = emp.missingWeekdays.includes(wd);
                       return (
                         <td
                           key={wd}
                           className={`px-2.5 py-2.5 font-mono ${
-                            isMissing ? "bg-yellow-100 text-amber-900" : "text-slate-700"
+                            isMissing
+                              ? "bg-yellow-100 text-amber-900"
+                              : leaveLabel
+                                ? "font-semibold text-blue-700"
+                                : "text-slate-700"
                           }`}
                         >
-                          {hrs}
+                          {leaveLabel ?? hrs}
                         </td>
                       );
                     })}
