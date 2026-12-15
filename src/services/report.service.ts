@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { decryptFernet } from "@/lib/crypto";
 import { APP_SETTING_KEYS, formatPhaseLabel } from "@/config/constants";
-import { enumerateDates, formatUtcDate, parseUtcDate } from "@/lib/dates";
+import { enumerateDates, enumerateWeekdays, formatUtcDate, parseUtcDate } from "@/lib/dates";
 import {
   buildPieDistribution,
   convertHoursToDays,
@@ -15,7 +15,8 @@ export async function generateReportSummary(startDate: string, endDate: string) 
   const startDt = parseUtcDate(startDate);
   const endDt = parseUtcDate(endDate);
   const weekdays = enumerateDates(startDate, endDate);
-  const weekdaySet = new Set(weekdays);
+  const monFriWeekdays = enumerateWeekdays(startDate, endDate);
+  const weekdaySet = new Set(monFriWeekdays);
 
   const [employees, timesheets, projects, activeHolidays, exclusions] = await Promise.all([
     prisma.employee.findMany({
@@ -179,9 +180,9 @@ export async function generateReportSummary(startDate: string, endDate: string) 
   let uncompletedCount = 0;
 
   const employeeRows = Array.from(empMap.values()).map((emp) => {
-    const missingWeekdays = weekdays.filter((d) => !emp.coveredDates.has(d));
-    const underEightWeekdays = weekdays.filter((d) => (emp.dailyHours[d] || 0) < 8.0);
-    const completed = missingWeekdays.length === 0 && weekdays.length > 0;
+    const missingWeekdays = monFriWeekdays.filter((d) => !emp.coveredDates.has(d));
+    const underEightWeekdays = monFriWeekdays.filter((d) => (emp.dailyHours[d] || 0) < 8.0);
+    const completed = missingWeekdays.length === 0 && monFriWeekdays.length > 0;
 
     if (completed) completedCount += 1;
     else uncompletedCount += 1;
