@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Download, Mail } from "lucide-react";
+import { Download, Mail, RotateCcw } from "lucide-react";
 
 interface ReportSummaryResponse {
   period: { startDate: string; endDate: string; weekdays: string[] };
@@ -213,6 +213,18 @@ export default function ReportsPage() {
               </div>
             </>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              setPreset("this_week");
+              setCustomStart("");
+              setCustomEnd("");
+            }}
+            className="btn-secondary inline-flex items-center gap-1.5 px-3 py-2 text-sm"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Clear Filters
+          </button>
         </div>
 
         <div className="flex flex-wrap gap-2">

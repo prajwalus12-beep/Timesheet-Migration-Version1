@@ -9,6 +9,7 @@ import {
   Loader2,
   Mail,
   Plus,
+  RotateCcw,
   Trash2,
   X,
 } from "lucide-react";
@@ -669,7 +670,27 @@ export default function TimesheetsPage() {
             <option value="projectCode">Project Code</option>
             <option value="projectName">Project Name</option>
           </select>
-              </div>
+        </div>
+
+        <div className="flex items-end">
+          <button
+            type="button"
+            onClick={() => {
+              setPreset("ytd");
+              setCustomStart("");
+              setCustomEnd("");
+              setFilterEmpId("");
+              setFilterProjectCode("");
+              setActiveTileFilter("ALL");
+              setSortBy("date");
+              setPage(1);
+            }}
+            className="btn-secondary inline-flex w-full items-center justify-center gap-1.5 px-3 py-2 text-sm"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Clear Filters
+          </button>
+        </div>
             </div>
 
       {/* Entries Table (Responsive across Mobile, Tablet, Desktop) */}
