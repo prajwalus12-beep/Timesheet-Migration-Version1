@@ -106,39 +106,64 @@ export async function listTimesheets(
   const startDt = parseUtcDate(options.startDate);
   const endDt = parseUtcDate(options.endDate);
 
-  const [rows, activeHolidays, exclusions, targetEmployees] = await Promise.all([
+  const needHolidays = options.includeHolidays !== false && !options.projectCode;
+
+  const [rows, activeHolidays, exclusions] = await Promise.all([
     prisma.timesheet.findMany({
       where: {
         date: { gte: startDt, lte: endDt },
         ...(targetEmpId ? { empId: targetEmpId } : {}),
         ...(options.projectCode ? { projectCode: options.projectCode } : {}),
       },
+      select: {
+        id: true,
+        empId: true,
+        empName: true,
+        projectCode: true,
+        projectName: true,
+        date: true,
+        hours: true,
+        phase: true,
+        projectStatus: true,
+        comment: true,
+      },
       orderBy: [{ date: "desc" }, { id: "desc" }],
     }),
-    options.includeHolidays !== false
+    needHolidays
       ? prisma.holiday.findMany({
           where: {
             holidayDate: { gte: startDt, lte: endDt },
             isActive: true,
             deletedAt: null,
           },
+          select: {
+            id: true,
+            holidayDate: true,
+            holidayName: true,
+          },
         })
       : Promise.resolve([]),
-    options.includeHolidays !== false
+    needHolidays
       ? prisma.employeeHolidayExclusion.findMany({
           where: targetEmpId ? { employeeId: targetEmpId } : undefined,
-        })
-      : Promise.resolve([]),
-    options.includeHolidays !== false && !options.projectCode
-      ? prisma.employee.findMany({
-          where: {
-            status: 1,
-            employeeId: targetEmpId ? targetEmpId : { notIn: ["admin", "ADMIN"] },
-          },
-          select: { employeeId: true, employeeName: true },
+          select: { employeeId: true, holidayId: true },
         })
       : Promise.resolve([]),
   ]);
+
+  // Only query active employees if there are actually active holidays to synthesize and caller is Admin
+  const targetEmployees =
+    needHolidays && activeHolidays.length > 0
+      ? !actor.isAdmin
+        ? [{ employeeId: actor.employeeId, employeeName: actor.employeeName }]
+        : await prisma.employee.findMany({
+            where: {
+              status: 1,
+              employeeId: targetEmpId ? targetEmpId : { notIn: ["admin", "ADMIN"] },
+            },
+            select: { employeeId: true, employeeName: true },
+          })
+      : [];
 
   const dtos: TimesheetRowDto[] = rows.map((r) => {
     const pCode = r.projectCode || "";
@@ -201,7 +226,10 @@ export async function listTimesheets(
 
   dtos.sort((a, b) => {
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-    return Number(b.id) - Number(a.id);
+    const numA = Number(a.id);
+    const numB = Number(b.id);
+    if (!Number.isNaN(numA) && !Number.isNaN(numB)) return numB - numA;
+    return a.id < b.id ? 1 : -1;
   });
 
   return dtos.map((d) => ({

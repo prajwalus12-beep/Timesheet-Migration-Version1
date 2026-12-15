@@ -5,7 +5,7 @@ import {
   DEFAULT_TIMEZONE,
   type WeekdayKey,
 } from "@/config/constants";
-import { getWeeklyLockoutSchedule } from "@/lib/rbac";
+import { getWeeklyLockoutSchedule, invalidateAuthCache, invalidateLockoutCache } from "@/lib/rbac";
 import { AppError } from "@/lib/apiResponse";
 import { escapeHtml, sendMail } from "@/integrations/nodemailer";
 
@@ -32,6 +32,7 @@ export async function getLockoutSchedule(): Promise<Record<WeekdayKey, boolean>>
 
 export async function saveLockoutSchedule(schedule: Record<WeekdayKey, boolean>) {
   await setSettings([[APP_SETTING_KEYS.WEEKLY_LOCKOUT_SCHEDULE, JSON.stringify(schedule)]]);
+  invalidateLockoutCache();
   return { message: "Weekly lockout schedule updated.", schedule };
 }
 
@@ -65,6 +66,7 @@ export async function updateEmployeePermissions(input: {
   const map: Record<string, boolean> = {};
   for (const e of allAllowed) map[e.employeeId] = true;
   await setSettings([[APP_SETTING_KEYS.ADD_PROJECT_PERMISSIONS, JSON.stringify(map)]]);
+  invalidateAuthCache(input.employeeId);
 
   return {
     message: "Permissions updated.",

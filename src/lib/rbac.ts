@@ -3,6 +3,18 @@ import { AppError } from "@/lib/apiResponse";
 import { readFullSessionFromCookies, readPending2faFromCookies } from "@/lib/session";
 import { APP_SETTING_KEYS, DEFAULT_LOCKOUT_SCHEDULE, DEFAULT_TIMEZONE, type WeekdayKey } from "@/config/constants";
 import { getDayCodeInTimezone } from "@/lib/dates";
+import { getCached, invalidateCache, setCached } from "@/lib/cache";
+
+const AUTH_EMP_TTL_MS = 15_000;
+const LOCKOUT_TTL_MS = 30_000;
+
+export function invalidateAuthCache(employeeId: string) {
+  invalidateCache(`auth:emp:${employeeId}`);
+}
+
+export function invalidateLockoutCache() {
+  invalidateCache("settings:lockout");
+}
 
 export interface AuthenticatedContext {
   employeeId: string;
@@ -31,12 +43,35 @@ export async function requireAuth(): Promise<AuthenticatedContext> {
     throw new AppError(401, "UNAUTHORIZED", "Authentication required. Please sign in.");
   }
 
-  const emp = await prisma.employee.findUnique({
-    where: { employeeId: session.employeeId },
-  });
+  const cacheKey = `auth:emp:${session.employeeId}`;
+  let emp = getCached<{
+    employeeId: string;
+    employeeName: string;
+    status: number;
+    empType: string | null;
+    projectUpdateAccess: boolean;
+    allowAddProject: boolean | null;
+    email: string | null;
+  }>(cacheKey);
 
   if (!emp) {
-    throw new AppError(401, "USER_NOT_FOUND", "Employee record no longer exists.");
+    const dbEmp = await prisma.employee.findUnique({
+      where: { employeeId: session.employeeId },
+      select: {
+        employeeId: true,
+        employeeName: true,
+        status: true,
+        empType: true,
+        projectUpdateAccess: true,
+        allowAddProject: true,
+        email: true,
+      },
+    });
+    if (!dbEmp) {
+      throw new AppError(401, "USER_NOT_FOUND", "Employee record no longer exists.");
+    }
+    emp = dbEmp;
+    setCached(cacheKey, emp, AUTH_EMP_TTL_MS);
   }
 
   const isAdmin = session.role === "admin" || emp.employeeId.toLowerCase() === "admin";
@@ -71,13 +106,21 @@ export async function requireActiveEmployee(): Promise<AuthenticatedContext> {
 }
 
 export async function getWeeklyLockoutSchedule(): Promise<Record<WeekdayKey, boolean>> {
+  const cached = getCached<Record<WeekdayKey, boolean>>("settings:lockout");
+  if (cached) return cached;
+
   const row = await prisma.appSetting.findUnique({
     where: { key: APP_SETTING_KEYS.WEEKLY_LOCKOUT_SCHEDULE },
+    select: { value: true },
   });
-  if (!row?.value) return { ...DEFAULT_LOCKOUT_SCHEDULE };
+  if (!row?.value) {
+    const def = { ...DEFAULT_LOCKOUT_SCHEDULE };
+    setCached("settings:lockout", def, LOCKOUT_TTL_MS);
+    return def;
+  }
   try {
     const parsed = JSON.parse(row.value) as Partial<Record<WeekdayKey, boolean>>;
-    return {
+    const schedule: Record<WeekdayKey, boolean> = {
       SUN: Boolean(parsed.SUN),
       MON: Boolean(parsed.MON),
       TUE: Boolean(parsed.TUE),
@@ -86,6 +129,8 @@ export async function getWeeklyLockoutSchedule(): Promise<Record<WeekdayKey, boo
       FRI: Boolean(parsed.FRI),
       SAT: Boolean(parsed.SAT),
     };
+    setCached("settings:lockout", schedule, LOCKOUT_TTL_MS);
+    return schedule;
   } catch {
     return { ...DEFAULT_LOCKOUT_SCHEDULE };
   }

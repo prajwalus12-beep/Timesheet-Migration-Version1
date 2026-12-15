@@ -4,6 +4,7 @@ import {
   generateSecurePassword,
   hashPassword,
 } from "@/lib/crypto";
+import { invalidateAuthCache } from "@/lib/rbac";
 
 export async function listEmployees(options: {
   isAdmin: boolean;
@@ -223,6 +224,8 @@ export async function updateEmployee(
 
     return emp;
   });
+
+  invalidateAuthCache(employeeId);
 
   return {
     message: newPasswordHash

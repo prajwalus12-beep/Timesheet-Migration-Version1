@@ -16,7 +16,10 @@ export async function GET(req: NextRequest) {
       search,
       assignedToEmployeeId: assignedOnly && !ctx.isAdmin ? ctx.employeeId : undefined,
     });
-    return NextResponse.json({ projects });
+    return NextResponse.json(
+      { projects },
+      { headers: { "Cache-Control": "private, max-age=30" } }
+    );
   } catch (err) {
     return handleApiError(err);
   }

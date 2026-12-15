@@ -1,52 +1,111 @@
 import { prisma } from "@/lib/prisma";
 import { decryptFernet } from "@/lib/crypto";
 import { AppError } from "@/lib/apiResponse";
+import { getCached, invalidateCache, setCached } from "@/lib/cache";
+
+const MASTER_PROJECTS_CACHE_KEY = "projects:master:all";
+const MASTER_PROJECTS_TTL_MS = 60_000;
+
+export function invalidateProjectsCache() {
+  invalidateCache(MASTER_PROJECTS_CACHE_KEY);
+}
+
+interface MasterProjectDto {
+  projectCode: string;
+  projectName: string;
+  status: string;
+  priority: string;
+  leadEngineer: string;
+  trelloLink: string;
+}
 
 export async function listMasterProjects(options?: {
   statusFilter?: string;
   search?: string;
   assignedToEmployeeId?: string;
-}) {
-  const rows = await prisma.project.findMany({
-    where: {
-      NOT: [
-        { projectCode: { startsWith: "LEAVE-" } },
-        { projectCode: "HOLIDAY" },
-        { projectCode: { startsWith: "HOLIDAY-" } },
-        ...(options?.statusFilter === "IN_PROGRESS"
-          ? [{ status: { equals: "Complete", mode: "insensitive" as const } }]
-          : []),
-      ],
-      ...(options?.statusFilter &&
-      options.statusFilter !== "ALL" &&
-      options.statusFilter !== "IN_PROGRESS"
-        ? options.statusFilter === "COMPLETE"
-          ? { status: { equals: "Complete", mode: "insensitive" } }
-          : { status: { equals: options.statusFilter, mode: "insensitive" } }
-        : {}),
-      ...(options?.assignedToEmployeeId
-        ? {
-            projectEmployees: {
-              some: { employeeId: options.assignedToEmployeeId },
-            },
-          }
-        : {}),
-    },
-    orderBy: { projectCode: "desc" },
-  });
+}): Promise<MasterProjectDto[]> {
+  let mapped: MasterProjectDto[];
 
-  const mapped = rows.map((p) => ({
-    projectCode: p.projectCode,
-    projectName: decryptFernet(p.projectName),
-    status: p.status || "In progress",
-    priority: p.priority || "",
-    leadEngineer: p.leadEngineer || "",
-    trelloLink: p.trelloLink || "",
-  }));
+  if (!options?.assignedToEmployeeId) {
+    const cached = getCached<MasterProjectDto[]>(MASTER_PROJECTS_CACHE_KEY);
+    if (cached) {
+      mapped = cached;
+    } else {
+      const rows = await prisma.project.findMany({
+        where: {
+          NOT: [
+            { projectCode: { startsWith: "LEAVE-" } },
+            { projectCode: "HOLIDAY" },
+            { projectCode: { startsWith: "HOLIDAY-" } },
+          ],
+        },
+        select: {
+          projectCode: true,
+          projectName: true,
+          status: true,
+          priority: true,
+          leadEngineer: true,
+          trelloLink: true,
+        },
+        orderBy: { projectCode: "desc" },
+      });
+      mapped = rows.map((p) => ({
+        projectCode: p.projectCode,
+        projectName: decryptFernet(p.projectName),
+        status: p.status || "In progress",
+        priority: p.priority || "",
+        leadEngineer: p.leadEngineer || "",
+        trelloLink: p.trelloLink || "",
+      }));
+      setCached(MASTER_PROJECTS_CACHE_KEY, mapped, MASTER_PROJECTS_TTL_MS);
+    }
+  } else {
+    const rows = await prisma.project.findMany({
+      where: {
+        NOT: [
+          { projectCode: { startsWith: "LEAVE-" } },
+          { projectCode: "HOLIDAY" },
+          { projectCode: { startsWith: "HOLIDAY-" } },
+        ],
+        projectEmployees: {
+          some: { employeeId: options.assignedToEmployeeId },
+        },
+      },
+      select: {
+        projectCode: true,
+        projectName: true,
+        status: true,
+        priority: true,
+        leadEngineer: true,
+        trelloLink: true,
+      },
+      orderBy: { projectCode: "desc" },
+    });
+    mapped = rows.map((p) => ({
+      projectCode: p.projectCode,
+      projectName: decryptFernet(p.projectName),
+      status: p.status || "In progress",
+      priority: p.priority || "",
+      leadEngineer: p.leadEngineer || "",
+      trelloLink: p.trelloLink || "",
+    }));
+  }
+
+  let result = mapped;
+  if (options?.statusFilter && options.statusFilter !== "ALL") {
+    const sf = options.statusFilter.toLowerCase();
+    if (sf === "in_progress") {
+      result = result.filter((p) => p.status.toLowerCase() !== "complete");
+    } else if (sf === "complete") {
+      result = result.filter((p) => p.status.toLowerCase() === "complete");
+    } else {
+      result = result.filter((p) => p.status.toLowerCase() === sf);
+    }
+  }
 
   if (options?.search) {
     const q = options.search.trim().toLowerCase();
-    return mapped.filter(
+    result = result.filter(
       (p) =>
         p.projectCode.toLowerCase().includes(q) ||
         p.projectName.toLowerCase().includes(q) ||
@@ -54,7 +113,7 @@ export async function listMasterProjects(options?: {
     );
   }
 
-  return mapped;
+  return result;
 }
 
 export async function listProjectAssignments(employeeId?: string) {

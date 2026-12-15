@@ -10,6 +10,7 @@ import {
   normalizePriority,
   roundActualDaysHalfUp,
 } from "@/lib/projectValidation";
+import { invalidateProjectsCache } from "@/services/project.service";
 
 const MAX_UPLOAD_BYTES = 4.5 * 1024 * 1024;
 
@@ -770,6 +771,7 @@ export async function commitProjectUpdatesImport(
     }
   }
 
+  invalidateProjectsCache();
   const syncedCount = createdCount + updatedCount;
   return {
     message: `Synced ${syncedCount} project(s) (${createdCount} created, ${updatedCount} updated, ${skippedCount} skipped, ${failedCount} failed).`,

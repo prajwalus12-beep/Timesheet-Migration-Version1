@@ -24,16 +24,46 @@ export async function generateReportSummary(startDate: string, endDate: string) 
         employeeId: { notIn: ["admin", "ADMIN"] },
         OR: [{ empType: null }, { empType: { not: "Intern" } }],
       },
+      select: {
+        employeeId: true,
+        employeeName: true,
+        slackId: true,
+        email: true,
+      },
       orderBy: { employeeName: "asc" },
     }),
     prisma.timesheet.findMany({
       where: { date: { gte: startDt, lte: endDt } },
+      select: {
+        empId: true,
+        projectCode: true,
+        projectName: true,
+        date: true,
+        hours: true,
+        phase: true,
+        projectStatus: true,
+      },
     }),
-    prisma.project.findMany(),
+    prisma.project.findMany({
+      select: {
+        projectCode: true,
+        projectName: true,
+        status: true,
+      },
+    }),
     prisma.holiday.findMany({
       where: { holidayDate: { gte: startDt, lte: endDt }, isActive: true, deletedAt: null },
+      select: {
+        id: true,
+        holidayDate: true,
+      },
     }),
-    prisma.employeeHolidayExclusion.findMany(),
+    prisma.employeeHolidayExclusion.findMany({
+      select: {
+        employeeId: true,
+        holidayId: true,
+      },
+    }),
   ]);
 
   const projectMeta = new Map<string, { name: string; status: string }>();
