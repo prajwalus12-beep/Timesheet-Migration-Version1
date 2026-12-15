@@ -74,7 +74,12 @@ export default function ProjectsV1Page() {
         return false;
       }
       return true;
-    });
+    }).sort((a, b) =>
+      b.projectCode.localeCompare(a.projectCode, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      })
+    );
   }, [projects, search, selectedStatuses, priorityFilter, leadFilter]);
 
   useEffect(() => {

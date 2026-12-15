@@ -106,7 +106,12 @@ export default function ProjectUpdatesV2Page() {
         return false;
       }
       return true;
-    });
+    }).sort((a, b) =>
+      b.projectCode.localeCompare(a.projectCode, undefined, {
+        numeric: true,
+        sensitivity: "base",
+      })
+    );
   }, [rows, search, selectedStatuses, priorityFilter, leadFilter]);
 
   useEffect(() => {
