@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Eye, EyeOff, Loader2, Lock, Mail, User, X } from "lucide-react";
+import { Eye, EyeOff, Loader2, Lock, Mail, User, X } from "lucide-react";
+import { SearchableSelect } from "@/components/shared/SearchableSelect";
 import { isWeakPassword, WEAK_PASSWORD_WARNING } from "@/lib/passwordWarning";
 
 interface LoginUserOption {
@@ -103,35 +104,31 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="relative">
-              <User className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#718096]" />
               {loadingUsers ? (
                 <div className="h-10 animate-pulse rounded-lg bg-[#F8FAFC]" />
               ) : users.length > 0 ? (
+                <SearchableSelect
+                  value={username}
+                  onChange={setUsername}
+                  leadingIcon={<User className="h-4 w-4" />}
+                  searchPlaceholder="Search user..."
+                  options={users.map((u) => ({
+                    value: u.username,
+                    label: `${formatProperName(u.employeeName)}${u.isActive ? "" : " [Inactive]"}`,
+                  }))}
+                />
+              ) : (
                 <div className="relative">
-                  <select
+                  <User className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#718096]" />
+                  <input
+                    type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    className="input-field w-full appearance-none py-2.5 pl-9 pr-9 text-sm"
+                    placeholder="Username"
+                    className="input-field w-full py-2.5 pl-9 pr-3 text-sm"
                     required
-                  >
-                    {users.map((u) => (
-                      <option key={u.username} value={u.username}>
-                        {formatProperName(u.employeeName)}
-                        {u.isActive ? "" : " [Inactive]"}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-3 h-4 w-4 text-[#718096]" />
+                  />
                 </div>
-              ) : (
-                <input
-                  type="text"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Username"
-                  className="input-field w-full py-2.5 pl-9 pr-3 text-sm"
-                  required
-                />
               )}
             </div>
 
