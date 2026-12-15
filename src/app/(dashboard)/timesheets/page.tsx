@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { LEAVE_TYPES, TIMESHEET_PHASES } from "@/config/constants";
+import { SearchableSelect } from "@/components/shared/SearchableSelect";
 
 interface CurrentUser {
   employeeId: string;
@@ -636,19 +637,20 @@ export default function TimesheetsPage() {
 
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-600">Project</label>
-          <select
+          <SearchableSelect
             value={filterProjectCode}
-            onChange={(e) => setFilterProjectCode(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          >
-            <option value="">All Projects</option>
-            {projects.map((p) => (
-              <option key={p.projectCode} value={p.projectCode} title={`${p.projectCode} — ${p.projectName}`}>
-                {formatProjectOption(p.projectCode, p.projectName)}
-              </option>
-            ))}
-          </select>
-              </div>
+            onChange={setFilterProjectCode}
+            placeholder="All Projects"
+            searchPlaceholder="Search project..."
+            options={[
+              { value: "", label: "All Projects" },
+              ...projects.map((p) => ({
+                value: p.projectCode,
+                label: formatProjectOption(p.projectCode, p.projectName),
+              })),
+            ]}
+          />
+        </div>
 
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-600">Sort By</label>
@@ -873,31 +875,19 @@ export default function TimesheetsPage() {
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
-                  Search & Select Project
+                  Select Project
                 </label>
-                {!editingEntry && (
-                  <input
-                    type="text"
-                    placeholder="Filter by code or name..."
-                    value={projectSearch}
-                    onChange={(e) => setProjectSearch(e.target.value)}
-                    className="mb-2 w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs"
-                  />
-                )}
-                <select
+                <SearchableSelect
                   value={formProjectCode}
-                  onChange={(e) => setFormProjectCode(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                  required
-                >
-                  <option value="">Select project...</option>
-                  {(editingEntry ? projects : pickerProjects).map((p) => (
-                    <option key={p.projectCode} value={p.projectCode} title={`${p.projectCode} — ${p.projectName}`}>
-                      {formatProjectOption(p.projectCode, p.projectName)}
-                    </option>
-                  ))}
-                </select>
-                    </div>
+                  onChange={setFormProjectCode}
+                  placeholder="Select project..."
+                  searchPlaceholder="Search by code or name..."
+                  options={(editingEntry ? projects : pickerProjects).map((p) => ({
+                    value: p.projectCode,
+                    label: formatProjectOption(p.projectCode, p.projectName),
+                  }))}
+                />
+              </div>
 
               <div>
                 <label className="mb-1 block text-xs font-medium text-slate-700">
