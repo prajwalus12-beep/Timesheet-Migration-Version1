@@ -48,6 +48,12 @@ export interface TimesheetExportRow {
   comment: string;
 }
 
+function formatDmy(isoDate: string): string {
+  const parts = isoDate.split("-");
+  if (parts.length !== 3) return isoDate;
+  return `${parts[2]}-${parts[1]}-${parts[0]}`;
+}
+
 export async function buildCleanTimesheetXlsx(rows: TimesheetExportRow[]): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Timesheets");
@@ -67,7 +73,7 @@ export async function buildCleanTimesheetXlsx(rows: TimesheetExportRow[]): Promi
 
   for (const r of rows) {
     ws.addRow([
-      r.date,
+      formatDmy(r.date),
       toNumericOrSanitizedCell(r.empId),
       sanitizeSpreadsheetCell(r.empName),
       toNumericOrSanitizedCell(r.projectCode),

@@ -57,6 +57,12 @@ function formatProjectOption(code: string, name: string, maxLen = 38): string {
   return `${code} — ${truncated}`;
 }
 
+function formatDmy(isoDate: string): string {
+  const parts = isoDate.split("-");
+  if (parts.length !== 3) return isoDate;
+  return `${parts[2]}-${parts[1]}-${parts[0]}`;
+}
+
 export default function TimesheetsPage() {
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [entries, setEntries] = useState<TimesheetEntry[]>([]);
@@ -984,7 +990,7 @@ export default function TimesheetsPage() {
                       key={d}
                       className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F1F4F9] px-2.5 py-0.5 font-mono text-xs font-medium text-[#10182C]"
                     >
-                      {d}
+                      {formatDmy(d)}
                       {formDates.length > 1 && (
                         <button
                           type="button"
