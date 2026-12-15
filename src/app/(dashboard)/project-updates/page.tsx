@@ -1,9 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Download, ExternalLink, Mail, Save, Search } from "lucide-react";
+import { AlertTriangle, Download, ExternalLink, Mail, RotateCcw, Save, Search } from "lucide-react";
 import { PROJECT_PHASES, PROJECT_STATUSES } from "@/config/constants";
 import { calculateEstimatedDays, roundActualDaysHalfUp } from "@/lib/projectValidation";
+import {
+  DEFAULT_SELECTED_STATUSES,
+  MultiSelectStatus,
+} from "@/components/shared/MultiSelectStatus";
 
 interface ProjectUpdateRow {
   id: number;
@@ -36,8 +40,10 @@ export default function ProjectUpdatesV2Page() {
   const [isAdmin, setIsAdmin] = useState(false);
 
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>(DEFAULT_SELECTED_STATUSES);
+  const [priorityFilter, setPriorityFilter] = useState("");
   const [leadFilter, setLeadFilter] = useState("");
+  const [defaultLead, setDefaultLead] = useState("");
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 15;
   const [loading, setLoading] = useState(true);
@@ -58,6 +64,9 @@ export default function ProjectUpdatesV2Page() {
         fetch("/api/project-updates").then((r) => r.json()),
       ]);
       setIsAdmin(Boolean(meRes?.user?.isAdmin));
+      const empName = meRes?.user?.employeeName || "";
+      setDefaultLead(empName);
+      setLeadFilter((prev) => prev || empName);
       setRows(puRes.rows || []);
       setReadOnly(Boolean(puRes.readOnly));
       setLockReason(puRes.lockReason || null);
@@ -74,14 +83,21 @@ export default function ProjectUpdatesV2Page() {
   }, [loadData]);
 
   const leadOptions = useMemo(() => {
-    return Array.from(new Set(rows.map((r) => r.leadEngineer).filter(Boolean))).sort();
-  }, [rows]);
+    const set = new Set(rows.map((r) => r.leadEngineer).filter(Boolean));
+    if (defaultLead) set.add(defaultLead);
+    return Array.from(set).sort();
+  }, [rows, defaultLead]);
 
   const visibleRows = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const prio = priorityFilter.trim().toLowerCase();
+    const statusSet = new Set(selectedStatuses.map((s) => s.toLowerCase()));
+    const leadLower = leadFilter.trim().toLowerCase();
+
     return rows.filter((r) => {
-      if (statusFilter && r.status !== statusFilter) return false;
-      if (leadFilter && r.leadEngineer !== leadFilter) return false;
+      if (statusSet.size > 0 && !statusSet.has(r.status.trim().toLowerCase())) return false;
+      if (leadLower && r.leadEngineer.trim().toLowerCase() !== leadLower) return false;
+      if (prio && r.priority.trim().toLowerCase() !== prio) return false;
       if (
         q &&
         !r.projectCode.toLowerCase().includes(q) &&
@@ -91,11 +107,18 @@ export default function ProjectUpdatesV2Page() {
       }
       return true;
     });
-  }, [rows, search, statusFilter, leadFilter]);
+  }, [rows, search, selectedStatuses, priorityFilter, leadFilter]);
 
   useEffect(() => {
     setPage(1);
-  }, [search, statusFilter, leadFilter]);
+  }, [search, selectedStatuses, priorityFilter, leadFilter]);
+
+  function handleClearFilters() {
+    setSearch("");
+    setSelectedStatuses([...DEFAULT_SELECTED_STATUSES]);
+    setPriorityFilter("");
+    setLeadFilter(defaultLead);
+  }
 
   const totalPages = Math.max(1, Math.ceil(visibleRows.length / PAGE_SIZE));
   const pagedRows = visibleRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -232,33 +255,30 @@ export default function ProjectUpdatesV2Page() {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <div className="relative lg:col-span-2">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#718096]" />
             <input
               type="text"
               placeholder="Search code or project name..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 py-2 pl-9 pr-3 text-sm"
+              className="input-field w-full py-2 pl-9 pr-3 text-sm"
             />
           </div>
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
-          >
-            <option value="">All Statuses</option>
-            {PROJECT_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+          <MultiSelectStatus selected={selectedStatuses} onChange={setSelectedStatuses} />
+          <input
+            type="text"
+            inputMode="decimal"
+            placeholder="Priority (e.g. 1, 1.1)"
+            value={priorityFilter}
+            onChange={(e) => setPriorityFilter(e.target.value)}
+            className="input-field w-full px-3 py-2 text-sm"
+          />
           <select
             value={leadFilter}
             onChange={(e) => setLeadFilter(e.target.value)}
-            className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className="input-field w-full px-3 py-2 text-sm"
           >
             <option value="">All Lead Engineers</option>
             {leadOptions.map((l) => (
@@ -267,6 +287,14 @@ export default function ProjectUpdatesV2Page() {
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={handleClearFilters}
+            className="btn-secondary inline-flex items-center justify-center gap-1.5 px-3 py-2 text-sm"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Clear Filters
+          </button>
         </div>
       </div>
 

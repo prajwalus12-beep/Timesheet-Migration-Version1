@@ -1,7 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { ExternalLink, Search } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import { ExternalLink, RotateCcw, Search } from "lucide-react";
+import {
+  DEFAULT_SELECTED_STATUSES,
+  MultiSelectStatus,
+} from "@/components/shared/MultiSelectStatus";
 
 interface MasterProject {
   projectCode: string;
@@ -16,58 +20,128 @@ const PAGE_SIZE = 15;
 
 export default function ProjectsV1Page() {
   const [projects, setProjects] = useState<MasterProject[]>([]);
+  const [defaultLead, setDefaultLead] = useState("");
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [selectedStatuses, setSelectedStatuses] = useState<string[]>(DEFAULT_SELECTED_STATUSES);
+  const [priorityFilter, setPriorityFilter] = useState("");
+  const [leadFilter, setLeadFilter] = useState("");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const qs = new URLSearchParams();
-      if (search.trim()) qs.set("search", search.trim());
-      if (statusFilter !== "ALL") qs.set("statusFilter", statusFilter);
-      setLoading(true);
-      fetch(`/api/projects?${qs.toString()}`)
-        .then((r) => r.json())
-        .then((d) => {
-          setProjects(d.projects || []);
-          setPage(1);
-        })
-        .finally(() => setLoading(false));
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [search, statusFilter]);
+    setLoading(true);
+    Promise.all([
+      fetch("/api/projects").then((r) => r.json()),
+      fetch("/api/auth/me").then((r) => r.json()),
+    ])
+      .then(([projData, meData]) => {
+        setProjects(projData.projects || []);
+        const empName = meData?.user?.employeeName || "";
+        setDefaultLead(empName);
+        setLeadFilter(empName);
+      })
+      .finally(() => setLoading(false));
+  }, []);
 
-  const totalPages = Math.max(1, Math.ceil(projects.length / PAGE_SIZE));
-  const pagedProjects = projects.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const leadOptions = useMemo(() => {
+    const set = new Set(projects.map((p) => p.leadEngineer).filter(Boolean));
+    if (defaultLead) set.add(defaultLead);
+    return Array.from(set).sort();
+  }, [projects, defaultLead]);
+
+  const filteredProjects = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const prio = priorityFilter.trim().toLowerCase();
+    const statusSet = new Set(selectedStatuses.map((s) => s.toLowerCase()));
+    const leadLower = leadFilter.trim().toLowerCase();
+
+    return projects.filter((p) => {
+      if (statusSet.size > 0 && !statusSet.has(p.status.trim().toLowerCase())) {
+        return false;
+      }
+      if (leadLower && p.leadEngineer.trim().toLowerCase() !== leadLower) {
+        return false;
+      }
+      if (prio && p.priority.trim().toLowerCase() !== prio) {
+        return false;
+      }
+      if (
+        q &&
+        !p.projectCode.toLowerCase().includes(q) &&
+        !p.projectName.toLowerCase().includes(q) &&
+        !p.leadEngineer.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [projects, search, selectedStatuses, priorityFilter, leadFilter]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, selectedStatuses, priorityFilter, leadFilter]);
+
+  function handleClearFilters() {
+    setSearch("");
+    setSelectedStatuses([...DEFAULT_SELECTED_STATUSES]);
+    setPriorityFilter("");
+    setLeadFilter(defaultLead);
+  }
+
+  const totalPages = Math.max(1, Math.ceil(filteredProjects.length / PAGE_SIZE));
+  const pagedProjects = filteredProjects.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
     <div className="space-y-4">
-      <div className="card-surface flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+      <div className="card-surface grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="relative lg:col-span-2">
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[#718096]" />
           <input
             type="text"
-            placeholder="Search by project code, name, or lead engineer..."
+            placeholder="Search by code, name, or lead..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="input-field w-full py-2 pl-9 pr-3 text-sm"
           />
         </div>
+
+        <MultiSelectStatus selected={selectedStatuses} onChange={setSelectedStatuses} />
+
+        <input
+          type="text"
+          inputMode="decimal"
+          placeholder="Priority (e.g. 1, 1.1)"
+          value={priorityFilter}
+          onChange={(e) => setPriorityFilter(e.target.value)}
+          className="input-field w-full px-3 py-2 text-sm"
+        />
+
         <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          value={leadFilter}
+          onChange={(e) => setLeadFilter(e.target.value)}
+          className="input-field w-full px-3 py-2 text-sm"
         >
-          <option value="ALL">All Statuses</option>
-          <option value="IN_PROGRESS">In-Progress</option>
-          <option value="COMPLETE">Complete</option>
+          <option value="">All Lead Engineers</option>
+          {leadOptions.map((l) => (
+            <option key={l} value={l}>
+              {l}
+            </option>
+          ))}
         </select>
+
+        <button
+          type="button"
+          onClick={handleClearFilters}
+          className="btn-secondary inline-flex items-center justify-center gap-1.5 px-3 py-2 text-sm"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          Clear Filters
+        </button>
       </div>
 
       {loading ? (
         <div className="card-surface h-48 animate-pulse" />
-      ) : projects.length === 0 ? (
+      ) : filteredProjects.length === 0 ? (
         <div className="card-surface p-8 text-center text-sm text-[#718096]">
           No projects match your filter.
         </div>
@@ -127,8 +201,9 @@ export default function ProjectsV1Page() {
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] bg-white px-4 py-3 text-xs text-[#718096]">
             <span>
-              Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, projects.length)} of{" "}
-              {projects.length} · Page {page} of {totalPages}
+              Showing {(page - 1) * PAGE_SIZE + 1}–
+              {Math.min(page * PAGE_SIZE, filteredProjects.length)} of {filteredProjects.length} ·
+              Page {page} of {totalPages}
             </span>
             <div className="flex gap-2">
               <button
