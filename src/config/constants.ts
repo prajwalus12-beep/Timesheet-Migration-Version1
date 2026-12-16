@@ -23,7 +23,7 @@ export const PHASE_CODE_TO_LABEL: Record<string, string> = {
   "3": "Development",
   "4": "Testing",
   "5": "Deployment",
-  "6": "Maintenance",
+  "6": "Support",
 };
 
 export const PHASE_LABEL_TO_CODE: Record<string, string> = {
@@ -33,7 +33,7 @@ export const PHASE_LABEL_TO_CODE: Record<string, string> = {
   testing: "4",
   deployment: "5",
   deployement: "5", // Legacy typo parity
-  maintenance: "6",
+  Support: "6",
   "1": "1",
   "2": "2",
   "3": "3",
@@ -48,7 +48,7 @@ export const TIMESHEET_PHASES = [
   { code: "3", label: "Development" },
   { code: "4", label: "Testing" },
   { code: "5", label: "Deployment" },
-  { code: "6", label: "Maintenance" },
+  { code: "6", label: "Support" },
 ] as const;
 
 export const PROJECT_PHASES = [
@@ -57,7 +57,7 @@ export const PROJECT_PHASES = [
   "Development",
   "Testing",
   "Deployment",
-  "Maintenance",
+  "Support",
 ] as const;
 
 export const PROJECT_STATUSES = [

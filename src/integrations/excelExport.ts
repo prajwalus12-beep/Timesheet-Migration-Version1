@@ -397,7 +397,7 @@ export async function buildPhaseReportXlsx(
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Hours By Phase");
-  const phaseNames = ["Analysis", "Design", "Development", "Testing", "Deployment", "Maintenance"];
+  const phaseNames = ["Analysis", "Design", "Development", "Testing", "Deployment", "Support"];
   ws.addRow(["Project Code", "Project Name", ...phaseNames, "Total Hours", "Total Days"]);
   const hRow = ws.getRow(1);
   hRow.font = { bold: true, color: { argb: "FFFFFFFF" } };

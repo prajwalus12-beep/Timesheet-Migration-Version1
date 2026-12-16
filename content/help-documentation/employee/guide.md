@@ -7,7 +7,7 @@
 - **Logout:** Use the **Logout** button at the bottom of the sidebar at any time.
 
 ## 2. Timesheet Entries & Leave
-- **Add Entry:** Available for active employees. Select `In-Progress` or `Complete` projects, enter hours (`> 0` and `<= 24`), select Phase (`Analysis`, `Design`, `Development`, `Testing`, `Deployment`, `Maintenance`), and enter a required Comment (up to 400 chars).
+- **Add Entry:** Available for active employees. Select `In-Progress` or `Complete` projects, enter hours (`> 0` and `<= 24`), select Phase (`Analysis`, `Design`, `Development`, `Testing`, `Deployment`, `Support`), and enter a required Comment (up to 400 chars).
 - **Current Week Lock:** Employees can edit or delete work/leave entries only within the current **Monday–Sunday** week.
 - **Add Leave:** Log single-day or multi-day `Casual Leave (CL)`, `Sick Leave (SL)`, `Earned/Paid Leave (PL)`, `Unpaid Leave (UL)`, or `Holiday` (`8.0h/day`).
 - **Holiday Override:** If you worked on a company holiday, delete the holiday entry from your timesheet first so you can log work hours on that date.
