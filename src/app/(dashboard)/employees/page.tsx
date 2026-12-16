@@ -26,11 +26,15 @@ interface AuditLogRecord {
   createdAt: string;
 }
 
+const PAGE_SIZE = 15;
+
 export default function EmployeesPage() {
   const [tab, setTab] = useState<"directory" | "2fa">("directory");
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
   const [search, setSearch] = useState("");
+  const [directoryPage, setDirectoryPage] = useState(1);
+  const [twoFaPage, setTwoFaPage] = useState(1);
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   // Add Employee Modal
@@ -78,6 +82,23 @@ export default function EmployeesPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    setDirectoryPage(1);
+  }, [search]);
+
+  const directoryTotalPages = Math.max(1, Math.ceil(employees.length / PAGE_SIZE));
+  const pagedEmployees = employees.slice(
+    (directoryPage - 1) * PAGE_SIZE,
+    directoryPage * PAGE_SIZE
+  );
+
+  const twoFaEmployees = employees.filter((e) => e.employeeId.toLowerCase() !== "admin");
+  const twoFaTotalPages = Math.max(1, Math.ceil(twoFaEmployees.length / PAGE_SIZE));
+  const pagedTwoFaEmployees = twoFaEmployees.slice(
+    (twoFaPage - 1) * PAGE_SIZE,
+    twoFaPage * PAGE_SIZE
+  );
 
   function openEditModal(emp: EmployeeRecord) {
     setSelectedEmpId(emp.employeeId);
@@ -253,7 +274,7 @@ export default function EmployeesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E2E8F0]">
-                {employees.map((e) => (
+                {pagedEmployees.map((e) => (
                   <tr key={e.employeeId} className="hover:bg-[#F8FAFC]">
                     <td className="px-4 py-3 font-mono text-xs font-semibold text-[#10182C]">
                       {e.employeeId}
@@ -312,6 +333,29 @@ export default function EmployeesPage() {
                 ))}
               </tbody>
             </table>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] bg-white px-4 py-3 text-xs text-[#718096]">
+              <span>
+                Showing {employees.length === 0 ? 0 : (directoryPage - 1) * PAGE_SIZE + 1}–
+                {Math.min(directoryPage * PAGE_SIZE, employees.length)} of {employees.length} · Page{" "}
+                {directoryPage} of {directoryTotalPages}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  disabled={directoryPage <= 1}
+                  onClick={() => setDirectoryPage((p) => p - 1)}
+                  className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <button
+                  disabled={directoryPage >= directoryTotalPages}
+                  onClick={() => setDirectoryPage((p) => p + 1)}
+                  className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -324,9 +368,7 @@ export default function EmployeesPage() {
               Employee 2FA Controls
             </h2>
             <div className="divide-y divide-[#E2E8F0]">
-              {employees
-                .filter((e) => e.employeeId.toLowerCase() !== "admin")
-                .map((emp) => (
+              {pagedTwoFaEmployees.map((emp) => (
                   <div key={emp.employeeId} className="flex items-center justify-between py-2.5">
                     <div>
                       <p className="text-sm font-medium text-[#111827]">{emp.employeeName}</p>
@@ -346,6 +388,29 @@ export default function EmployeesPage() {
                     </button>
                   </div>
                 ))}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3 text-xs text-[#718096]">
+              <span>
+                Showing {twoFaEmployees.length === 0 ? 0 : (twoFaPage - 1) * PAGE_SIZE + 1}–
+                {Math.min(twoFaPage * PAGE_SIZE, twoFaEmployees.length)} of {twoFaEmployees.length}{" "}
+                · Page {twoFaPage} of {twoFaTotalPages}
+              </span>
+              <div className="flex gap-2">
+                <button
+                  disabled={twoFaPage <= 1}
+                  onClick={() => setTwoFaPage((p) => p - 1)}
+                  className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-40"
+                >
+                  Previous
+                </button>
+                <button
+                  disabled={twoFaPage >= twoFaTotalPages}
+                  onClick={() => setTwoFaPage((p) => p + 1)}
+                  className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-40"
+                >
+                  Next
+                </button>
+              </div>
             </div>
           </div>
 
