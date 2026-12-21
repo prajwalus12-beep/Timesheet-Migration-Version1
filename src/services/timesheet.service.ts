@@ -17,6 +17,18 @@ import {
 } from "@/lib/dates";
 import type { AuthenticatedContext } from "@/lib/rbac";
 
+const EMPLOYEE_EDIT_WINDOW_DAYS = 21;
+
+/**
+ * Returns the earliest date (YYYY-MM-DD) within the rolling 21-calendar-day (3-week) window
+ * including todayStr (i.e. today minus 20 days = 21 total calendar days).
+ */
+export function getEmployeeMinAllowedDate(todayStr: string): string {
+  const dt = parseUtcDate(todayStr);
+  dt.setUTCDate(dt.getUTCDate() - (EMPLOYEE_EDIT_WINDOW_DAYS - 1));
+  return formatUtcDate(dt);
+}
+
 export interface TimesheetRowDto {
   id: string; // numeric string or "HOLIDAY-<hid>-<empId>"
   isVirtualHoliday: boolean;
@@ -232,9 +244,13 @@ export async function listTimesheets(
     return a.id < b.id ? 1 : -1;
   });
 
+  const todayForLock = getTodayInTimezone(DEFAULT_TIMEZONE);
+  const minAllowedDate = getEmployeeMinAllowedDate(todayForLock);
+
   return dtos.map((d) => ({
     ...d,
-    isLocked: !actor.isAdmin && d.date < currentCycle.startDate,
+    isLocked:
+      !actor.isAdmin && (d.date < currentCycle.startDate || d.date < minAllowedDate),
   }));
 }
 
@@ -259,6 +275,7 @@ export async function createTimesheetEntry(
 
   const today = getTodayInTimezone(DEFAULT_TIMEZONE);
   const { sunday } = getWeekBounds(today);
+  const minAllowedDate = getEmployeeMinAllowedDate(today);
 
   for (const d of targetDates) {
     if (d > sunday) {
@@ -266,6 +283,13 @@ export async function createTimesheetEntry(
         400,
         "FUTURE_WEEK_DISALLOWED",
         `Cannot log hours beyond the current week (ending ${sunday}).`
+      );
+    }
+    if (!actor.isAdmin && d < minAllowedDate) {
+      throw new AppError(
+        403,
+        "DATE_OUT_OF_RANGE",
+        "Employees can only add or edit timesheet entries within the last 3 weeks (21 days)."
       );
     }
   }
@@ -352,6 +376,7 @@ export async function updateTimesheetEntry(
   if (!actor.isAdmin) {
     const today = getTodayInTimezone(DEFAULT_TIMEZONE);
     const currentCycle = getCurrentCycleDates(today);
+    const minAllowedDate = getEmployeeMinAllowedDate(today);
     if (existingDateStr < currentCycle.startDate) {
       throw new AppError(
         403,
@@ -359,20 +384,27 @@ export async function updateTimesheetEntry(
         `Entries from previous 4-week cycles (before ${currentCycle.startDate}) are locked and read-only.`
       );
     }
-    const { monday, sunday } = getWeekBounds(today);
-    if (existingDateStr < monday || existingDateStr > sunday) {
+    if (existingDateStr < minAllowedDate) {
       throw new AppError(
         403,
-        "WEEK_LOCKED",
-        `Employees can only edit entries within the current week (${monday} to ${sunday}).`
+        "DATE_OUT_OF_RANGE",
+        "Employees can only add or edit timesheet entries within the last 3 weeks (21 days)."
       );
     }
+    const { sunday } = getWeekBounds(today);
     for (const d of targetDates) {
-      if (d < monday || d > sunday) {
+      if (d > sunday) {
+        throw new AppError(
+          400,
+          "FUTURE_WEEK_DISALLOWED",
+          `Cannot log hours beyond the current week (ending ${sunday}).`
+        );
+      }
+      if (d < minAllowedDate) {
         throw new AppError(
           403,
-          "WEEK_LOCKED",
-          `Updated dates must remain within the current week (${monday} to ${sunday}).`
+          "DATE_OUT_OF_RANGE",
+          "Employees can only add or edit timesheet entries within the last 3 weeks (21 days)."
         );
       }
     }

@@ -384,16 +384,17 @@ export default function ReportsPage() {
           </div>
 
           {/* Employee Attendance Table */}
-          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-xs">
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
             <div className="border-b border-slate-200 px-4 py-3">
               <h2 className="text-base font-bold text-slate-900">
                 Employee Details ({data.period.startDate} to {data.period.endDate})
               </h2>
             </div>
+            <div className="max-h-[65vh] overflow-y-auto overflow-x-auto">
             <table className="w-max min-w-full border-collapse text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 font-semibold uppercase text-slate-600">
+              <thead className="sticky top-0 z-20 border-b border-slate-200 bg-slate-50 font-semibold uppercase text-slate-600">
                 <tr>
-                  <th className="sticky left-0 z-10 bg-slate-50 px-4 py-2.5">Employee Name</th>
+                  <th className="sticky left-0 z-30 bg-slate-50 px-4 py-2.5">Employee Name</th>
                   <th className="px-3 py-2.5">Status</th>
                   <th className="px-3 py-2.5">Hours</th>
                   <th className="px-3 py-2.5">Days</th>
@@ -436,6 +437,7 @@ export default function ReportsPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         </>
       )}

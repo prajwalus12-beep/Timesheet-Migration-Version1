@@ -14,6 +14,8 @@ import {
   Loader2,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   ShieldCheck,
   TableProperties,
@@ -93,6 +95,7 @@ export function DashboardShell({
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const [navigatingTo, setNavigatingTo] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [pwModalOpen, setPwModalOpen] = useState(false);
@@ -171,15 +174,39 @@ export function DashboardShell({
     subtitle: "Workspace overview",
   };
 
-  const sidebarContent = (
+  const sidebarContent = (isMobile = false) => {
+    const isCollapsed = !isMobile && collapsed;
+    return (
     <div className="flex h-full flex-col border-r border-[#E2E8F0] bg-white text-[#111827]">
-      <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
-        <div>
-          <p className="text-base font-bold tracking-tight text-[#10182C]">FMP Timesheet</p>
-          <p className="text-xs font-medium text-[#718096]">
-            {user.isAdmin ? "Administrator Console" : "Employee Portal"}
-          </p>
-        </div>
+      <div
+        className={`flex shrink-0 items-center border-b border-[#E2E8F0] py-4 ${
+          isCollapsed ? "justify-center px-2" : "justify-between px-4"
+        }`}
+      >
+        {!isCollapsed && (
+          <div className="min-w-0">
+            <p className="truncate text-base font-bold tracking-tight text-[#10182C]">
+              FMP Timesheet
+            </p>
+            <p className="truncate text-xs font-medium text-[#718096]">
+              {user.isAdmin ? "Administrator Console" : "Employee Portal"}
+            </p>
+          </div>
+        )}
+        {!isMobile && (
+          <button
+            onClick={() => setCollapsed((c) => !c)}
+            className="hidden rounded-lg p-1.5 text-[#718096] hover:bg-[#F1F4F9] hover:text-[#10182C] lg:inline-flex"
+            aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {isCollapsed ? (
+              <PanelLeftOpen className="h-5 w-5" />
+            ) : (
+              <PanelLeftClose className="h-5 w-5" />
+            )}
+          </button>
+        )}
         <button
           onClick={() => setDrawerOpen(false)}
           className="rounded-lg p-1.5 text-[#718096] hover:bg-[#F1F4F9] hover:text-[#10182C] lg:hidden"
@@ -189,8 +216,8 @@ export function DashboardShell({
         </button>
       </div>
 
-      {!user.isActive && (
-        <div className="mx-3 mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+      {!user.isActive && !isCollapsed && (
+        <div className="mx-3 mt-3 shrink-0 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
           Inactive account — read-only mode
         </div>
       )}
@@ -205,11 +232,14 @@ export function DashboardShell({
               <Link
                 key={item.href}
                 href={item.href}
+                title={isCollapsed ? item.label : undefined}
                 onClick={() => {
                   setDrawerOpen(false);
                   if (item.href !== pathname) setNavigatingTo(item.href);
                 }}
-                className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${
+                className={`flex items-center rounded-lg py-2.5 text-sm transition-colors ${
+                  isCollapsed ? "justify-center px-2" : "justify-between gap-3 px-3"
+                } ${
                   active
                     ? "border border-[#94A3B8] bg-[#F1F4F9] font-semibold text-[#10182C]"
                     : "border border-transparent font-medium text-[#4B5563] hover:bg-[#F8FAFC] hover:text-[#10182C]"
@@ -217,9 +247,9 @@ export function DashboardShell({
               >
                 <span className="flex items-center gap-3">
                   <Icon className={`h-4 w-4 shrink-0 ${active ? "text-[#10182C]" : "text-[#718096]"}`} />
-                  <span>{item.label}</span>
+                  {!isCollapsed && <span className="truncate">{item.label}</span>}
                 </span>
-                {navigatingTo === item.href && (
+                {!isCollapsed && navigatingTo === item.href && (
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-[#10182C]" />
                 )}
               </Link>
@@ -227,33 +257,40 @@ export function DashboardShell({
           })}
       </nav>
 
-      <div className="border-t border-[#E2E8F0] p-4">
-        <div className="mb-3 flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F1F4F9] text-xs font-bold text-[#10182C]">
+      <div className="shrink-0 border-t border-[#E2E8F0] p-3">
+        <div className={`mb-3 flex items-center ${isCollapsed ? "justify-center" : "gap-3 px-1"}`}>
+          <div
+            title={isCollapsed ? `${user.employeeName} (${user.role})` : undefined}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F1F4F9] text-xs font-bold text-[#10182C]"
+          >
             {initials}
           </div>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-[#111827]">{user.employeeName}</p>
-            <p className="truncate text-xs text-[#718096]">
-              {user.employeeId} · {user.role}
-            </p>
-          </div>
+          {!isCollapsed && (
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-[#111827]">{user.employeeName}</p>
+              <p className="truncate text-xs text-[#718096]">
+                {user.employeeId} · {user.role}
+              </p>
+            </div>
+          )}
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className={isCollapsed ? "flex flex-col gap-2" : "grid grid-cols-2 gap-2"}>
           <button
             onClick={() => {
               setPwError(null);
               setPwSuccess(null);
               setPwModalOpen(true);
             }}
+            title={isCollapsed ? "Change Password" : undefined}
             className="btn-secondary flex min-h-[36px] items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs"
           >
             <KeyRound className="h-3.5 w-3.5 text-[#718096]" />
-            <span>Password</span>
+            {!isCollapsed && <span>Password</span>}
           </button>
           <button
             onClick={handleLogout}
             disabled={loggingOut}
+            title={isCollapsed ? "Logout" : undefined}
             className="btn-danger flex min-h-[36px] items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs"
           >
             {loggingOut ? (
@@ -261,17 +298,24 @@ export function DashboardShell({
             ) : (
               <LogOut className="h-3.5 w-3.5" />
             )}
-            <span>{loggingOut ? "Exiting..." : "Logout"}</span>
+            {!isCollapsed && <span>{loggingOut ? "Exiting..." : "Logout"}</span>}
           </button>
         </div>
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <div className="flex min-h-screen bg-[#F1F4F9]">
       {/* Desktop persistent white sidebar */}
-      <aside className="hidden w-64 shrink-0 lg:block">{sidebarContent}</aside>
+      <aside
+        className={`hidden shrink-0 transition-all duration-200 lg:sticky lg:top-0 lg:block lg:h-screen ${
+          collapsed ? "w-[72px]" : "w-64"
+        }`}
+      >
+        {sidebarContent(false)}
+      </aside>
 
       {/* Mobile off-canvas drawer */}
       {drawerOpen && (
@@ -280,7 +324,7 @@ export function DashboardShell({
             className="fixed inset-0 bg-[#10182C]/40 backdrop-blur-xs"
             onClick={() => setDrawerOpen(false)}
           />
-          <aside className="relative z-10 w-64 max-w-[82vw]">{sidebarContent}</aside>
+          <aside className="relative z-10 h-full w-64 max-w-[82vw]">{sidebarContent(true)}</aside>
         </div>
       )}
 

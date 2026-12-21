@@ -308,12 +308,12 @@ export default function ProjectUpdatesV2Page() {
         <div className="card-surface h-64 animate-pulse" />
       ) : (
         <div className="card-surface overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="max-h-[65vh] overflow-y-auto overflow-x-auto">
             <table className="w-max min-w-full border-collapse text-left text-xs">
-              <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold uppercase text-[#718096]">
+              <thead className="sticky top-0 z-20 border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-semibold uppercase text-[#718096]">
                 <tr>
-                  <th className="sticky left-0 z-20 bg-[#F8FAFC] px-3 py-2.5">Code</th>
-                  <th className="sticky left-[78px] z-20 bg-[#F8FAFC] px-3 py-2.5">Project Name</th>
+                  <th className="sticky left-0 z-30 bg-[#F8FAFC] px-3 py-2.5">Code</th>
+                  <th className="sticky left-[78px] z-30 bg-[#F8FAFC] px-3 py-2.5">Project Name</th>
                   <th className="px-3 py-2.5">Lead Engineer</th>
                   <th className="px-3 py-2.5">Priority</th>
                   <th className="px-3 py-2.5">Start Date</th>

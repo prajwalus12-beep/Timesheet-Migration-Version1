@@ -33,7 +33,7 @@ export const PHASE_LABEL_TO_CODE: Record<string, string> = {
   testing: "4",
   deployment: "5",
   deployement: "5", // Legacy typo parity
-  Support: "6",
+  support: "6",
   "1": "1",
   "2": "2",
   "3": "3",

@@ -259,9 +259,10 @@ export default function EmployeesPage() {
             </button>
           </div>
 
-          <div className="card-surface overflow-x-auto">
+          <div className="card-surface overflow-hidden">
+            <div className="max-h-[65vh] overflow-y-auto overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold uppercase text-[#718096]">
+              <thead className="sticky top-0 z-10 border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold uppercase text-[#718096]">
                 <tr>
                   <th className="px-4 py-3">ID</th>
                   <th className="px-4 py-3">Name</th>
@@ -333,6 +334,7 @@ export default function EmployeesPage() {
                 ))}
               </tbody>
             </table>
+            </div>
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] bg-white px-4 py-3 text-xs text-[#718096]">
               <span>
                 Showing {employees.length === 0 ? 0 : (directoryPage - 1) * PAGE_SIZE + 1}–
@@ -367,7 +369,7 @@ export default function EmployeesPage() {
               <Shield className="h-4 w-4 text-[#10182C]" />
               Employee 2FA Controls
             </h2>
-            <div className="divide-y divide-[#E2E8F0]">
+            <div className="max-h-[60vh] divide-y divide-[#E2E8F0] overflow-y-auto pr-1">
               {pagedTwoFaEmployees.map((emp) => (
                   <div key={emp.employeeId} className="flex items-center justify-between py-2.5">
                     <div>

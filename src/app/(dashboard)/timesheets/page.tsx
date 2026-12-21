@@ -702,9 +702,9 @@ export default function TimesheetsPage() {
               </div>
       ) : (
         <div className="card-surface overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="max-h-[65vh] overflow-y-auto overflow-x-auto">
             <table className="w-max min-w-full text-left text-sm">
-              <thead className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#718096]">
+              <thead className="sticky top-0 z-10 border-b border-[#E2E8F0] bg-[#F8FAFC] text-xs font-semibold text-[#718096]">
                 <tr>
                   <th className="w-10 px-3 py-3 text-center">
                     <input
