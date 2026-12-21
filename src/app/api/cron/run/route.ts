@@ -27,7 +27,12 @@ async function handleCron(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const rawJob = searchParams.get("job") || "all";
   const job =
-    rawJob === "weekly-report" || rawJob === "reminders" || rawJob === "cleanup" ? rawJob : "all";
+    rawJob === "weekly-report" ||
+    rawJob === "reminders" ||
+    rawJob === "cleanup" ||
+    rawJob === "timesheet-cleanup"
+      ? rawJob
+      : "all";
   const force = searchParams.get("force") === "true" || isManualFallback;
 
   const result = await runScheduledJobs({ job, force, actorName });

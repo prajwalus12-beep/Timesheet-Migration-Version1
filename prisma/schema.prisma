@@ -315,3 +315,18 @@ model TwoFactorAuditLog {
   @@index([createdAt(sort: Desc)], map: "idx_2fa_audit_created")
   @@map("two_factor_audit_logs")
 }
+
+model CronJobLog {
+  id           BigInt   @id @default(autoincrement())
+  jobName      String   @map("job_name") @db.VarChar(50)
+  status       Int      @db.SmallInt
+  deletedCount Int      @default(0) @map("deleted_count")
+  cutoffDate   DateTime @map("cutoff_date") @db.Date
+  startedAt    DateTime @map("started_at") @db.Timestamp
+  completedAt  DateTime @map("completed_at") @db.Timestamp
+  errorMessage String?  @map("error_message") @db.Text
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamp
+
+  @@index([jobName, startedAt(sort: Desc), id(sort: Desc)], map: "idx_cron_job_logs_job_started")
+  @@map("cron_job_logs")
+}

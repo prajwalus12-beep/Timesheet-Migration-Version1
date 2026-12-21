@@ -4,9 +4,10 @@ import { calculateReportDateRange, getTodayInTimezone } from "@/lib/dates";
 import { getReminderSettings, getReportEmailSettings } from "@/services/settings.service";
 import { cleanupOldReminderLogs, processTimesheetReminders } from "@/services/reminder.service";
 import { sendReportEmail } from "@/services/report.service";
+import { runTimesheetCleanupJob } from "@/services/timesheetCleanup.service";
 
 export async function runScheduledJobs(options: {
-  job: "all" | "weekly-report" | "reminders" | "cleanup";
+  job: "all" | "weekly-report" | "reminders" | "cleanup" | "timesheet-cleanup";
   force?: boolean;
   actorName?: string;
 }) {
@@ -62,6 +63,10 @@ export async function runScheduledJobs(options: {
 
   if (options.job === "all" || options.job === "cleanup") {
     results.cleanup = await cleanupOldReminderLogs(28);
+  }
+
+  if (options.job === "all" || options.job === "timesheet-cleanup") {
+    results.timesheetCleanup = await runTimesheetCleanupJob({ force: options.force });
   }
 
   return {
