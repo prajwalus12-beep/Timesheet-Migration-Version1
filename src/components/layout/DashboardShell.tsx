@@ -107,6 +107,7 @@ export function DashboardShell({
   const [pwSaving, setPwSaving] = useState(false);
 
   const navItems: NavItem[] = [
+    { href: "/reports", label: "Report & Analytics", icon: BarChart3, visible: user.isAdmin },
     { href: "/timesheets", label: "Timesheet Entries", icon: Clock, visible: true },
     { href: "/projects", label: "Projects (V1)", icon: FolderGit2, visible: true },
     { href: "/project-updates", label: "Project Update V2", icon: TableProperties, visible: true },
@@ -117,7 +118,6 @@ export function DashboardShell({
       visible: user.isAdmin || user.allowAddProject,
     },
     { href: "/employees", label: "Employees", icon: Users, visible: user.isAdmin },
-    { href: "/reports", label: "Reports", icon: BarChart3, visible: user.isAdmin },
     { href: "/import", label: "Import Data", icon: Upload, visible: user.isAdmin },
     { href: "/settings", label: "Settings", icon: Settings, visible: user.isAdmin },
     { href: "/security-2fa", label: "2FA Security", icon: ShieldCheck, visible: true },
