@@ -341,10 +341,11 @@ export default function ProjectUpdatesV2Page() {
                       {r.projectCode}
                     </td>
                     <td
-                      className={`sticky left-[78px] z-10 min-w-[200px] bg-white px-3 py-2 font-medium text-slate-900 ${cellBg(
+                      className={`sticky left-[78px] z-10 w-[220px] max-w-[220px] truncate bg-white px-3 py-2 font-medium text-slate-900 ${cellBg(
                         orig,
                         "projectName"
                       )}`}
+                      title={`${r.projectCode} ${r.projectName}`}
                     >
                       {r.projectName}
                     </td>

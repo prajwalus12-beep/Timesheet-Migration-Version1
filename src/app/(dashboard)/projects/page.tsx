@@ -170,7 +170,12 @@ export default function ProjectsV1Page() {
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-[#10182C]">
                       {p.projectCode}
                     </td>
-                    <td className="px-4 py-3 font-medium text-[#111827]">{p.projectName}</td>
+                    <td
+                      className="max-w-[280px] truncate px-4 py-3 font-medium text-[#111827]"
+                      title={`${p.projectCode} ${p.projectName}`}
+                    >
+                      {p.projectName}
+                    </td>
                     <td className="whitespace-nowrap px-4 py-3">
                       <span
                         className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${

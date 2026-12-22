@@ -763,11 +763,16 @@ export default function TimesheetsPage() {
                         {entry.empName}
                       </td>
                     )}
-                    <td className="px-4 py-3">
+                    <td
+                      className="max-w-[260px] px-4 py-3"
+                      title={`${entry.projectCode} ${entry.projectName}`}
+                    >
                       <span className="font-mono text-xs font-semibold text-[#10182C]">
                         {entry.projectCode}
                       </span>
-                      <div className="text-xs font-medium text-[#4B5563]">{entry.projectName}</div>
+                      <div className="truncate text-xs font-medium text-[#4B5563]">
+                        {entry.projectName}
+                      </div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3">
                       <span className="inline-block rounded border border-[#E2E8F0] bg-[#F1F4F9] px-2 py-0.5 text-xs text-[#10182C]">

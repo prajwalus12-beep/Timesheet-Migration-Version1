@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { AppError } from "@/lib/apiResponse";
+import { invalidateAnalyticsCache } from "@/services/analytics.service";
 import { decryptFernet, encryptFernet } from "@/lib/crypto";
 import {
   DEFAULT_TIMEZONE,
@@ -324,6 +325,8 @@ export async function createTimesheetEntry(
     })),
   });
 
+  invalidateAnalyticsCache();
+
   return {
     count: targetDates.length,
     message:
@@ -464,6 +467,8 @@ export async function updateTimesheetEntry(
     }
   });
 
+  invalidateAnalyticsCache();
+
   return {
     message:
       extraDates.length > 0
@@ -558,6 +563,7 @@ export async function deleteOrOverrideTimesheetEntry(
   }
 
   await prisma.timesheet.delete({ where: { id } });
+  invalidateAnalyticsCache();
   return { message: "Timesheet entry deleted successfully." };
 }
 
