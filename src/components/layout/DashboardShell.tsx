@@ -4,8 +4,10 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { isWeakPassword, WEAK_PASSWORD_WARNING } from "@/lib/passwordWarning";
+import { clearClientCache } from "@/lib/clientCache";
 import {
   BarChart3,
+  CalendarDays,
   Clock,
   FolderGit2,
   FolderPlus,
@@ -46,6 +48,10 @@ const PAGE_TITLES: Record<string, { title: string; subtitle: string }> = {
   "/timesheets": {
     title: "Timesheet Entries",
     subtitle: "Log work hours, multi-day leave, or override holidays for the current week.",
+  },
+  "/calendar": {
+    title: "Calendar",
+    subtitle: "View company holidays and employee leave schedules across Month, Week, and Day views.",
   },
   "/projects": {
     title: "Projects Master (V1)",
@@ -109,6 +115,7 @@ export function DashboardShell({
   const navItems: NavItem[] = [
     { href: "/reports", label: "Report & Analytics", icon: BarChart3, visible: user.isAdmin },
     { href: "/timesheets", label: "Timesheet Entries", icon: Clock, visible: true },
+    { href: "/calendar", label: "Calendar", icon: CalendarDays, visible: true },
     { href: "/projects", label: "Projects (V1)", icon: FolderGit2, visible: true },
     { href: "/project-updates", label: "Project Update V2", icon: TableProperties, visible: true },
     {
@@ -137,6 +144,7 @@ export function DashboardShell({
 
   async function handleLogout() {
     setLoggingOut(true);
+    clearClientCache();
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/login");
     router.refresh();
